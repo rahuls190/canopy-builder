@@ -1,0 +1,6 @@
+{"name":"Drop canopy","project":"TEST DROP","model":"DROP-01","height":60,
+ "layers":[
+  {"name":"Dibond finish","code":"F","material":"dibond","thickness":3,"gap":1.0,"holes":false},
+  {"name":"1st plywood","code":"P1","material":"ply","thickness":19.05,"keys":true},
+  {"name":"2nd plywood","code":"P2","material":"ply","thickness":19.05,"keys":true,"stagger_x":500,"stagger_z":300}
+ ]}

@@ -1,0 +1,1578 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Canopy Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+/* =====================================================================
+   Canopy Builder design system
+   Character: exact, workshop-calm, drafting-room quiet.
+   World: shop drawings on paper, graphite chrome, one amber accent.
+   Rules: 4px spacing grid, one neutral ramp, three text roles,
+          weights 400/500 (600 for the product name only),
+          radius 6 controls / 8 inner / 12 cards, no shadows, no gradients.
+   Signature: a dimension-line rule (hairline with end ticks) after every section title.
+   ===================================================================== */
+:root{
+  color-scheme:light dark;
+  /* neutral ramp */
+  --bg:#f3f3f2; --panel:#ffffff; --raised:#f7f7f6; --sunk:#efefed;
+  --ink:#1b1c1e; --ink2:#5a5e64; --ink3:#868a91;
+  --line:rgba(27,28,30,.09); --line2:rgba(27,28,30,.17);
+  /* accent: used for the primary action, selection and the layer codes only */
+  --accent:#b8530a; --accent-ink:#ffffff; --accent-soft:rgba(184,83,10,.10);
+  --ok:#1f7a45; --bad:#b3261e;
+  /* drawing surfaces */
+  --sheet:#fcfcfb; --grid:#e7e7e4; --viewport:#ecedee;
+  /* type */
+  --font:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --fs-s:12px; --fs-m:13px; --fs-l:15px; --fs-xl:18px;
+  /* shape + motion */
+  --r-ctl:6px; --r-in:8px; --r-card:12px;
+  --ease:cubic-bezier(.2,.7,.2,1); --t-fast:120ms; --t-slow:180ms;
+  --head:52px; --gutter:16px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131415; --panel:#1a1b1d; --raised:#212224; --sunk:#161718;
+  --ink:#ececec; --ink2:#a3a7ad; --ink3:#767b82;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.15);
+  --accent:#f0a04b; --accent-ink:#1a1b1d; --accent-soft:rgba(240,160,75,.12);
+  --ok:#59c98a; --bad:#ff8a80;
+  --sheet:#1f2022; --grid:#2a2b2e; --viewport:#101112}}
+:root[data-theme="dark"]{
+  --bg:#131415; --panel:#1a1b1d; --raised:#212224; --sunk:#161718;
+  --ink:#ececec; --ink2:#a3a7ad; --ink3:#767b82;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.15);
+  --accent:#f0a04b; --accent-ink:#1a1b1d; --accent-soft:rgba(240,160,75,.12);
+  --ok:#59c98a; --bad:#ff8a80;
+  --sheet:#1f2022; --grid:#2a2b2e; --viewport:#101112}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--fs-m)/1.5 var(--font);
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+.num,input[type=number],input[type=text],select,table,.stat,svg text{font-variant-numeric:tabular-nums}
+svg text{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+.top{height:var(--head);display:flex;align-items:center;gap:12px;padding:0 var(--gutter);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:8px;margin:0;font:600 var(--fs-l)/1 var(--font);letter-spacing:0;white-space:nowrap}
+.brand svg{width:20px;height:20px;color:var(--accent)}
+.top .sp{flex:1}
+.top select{width:auto;max-width:260px}
+
+/* ---------- controls ---------- */
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-ctl);cursor:pointer;white-space:nowrap;
+  transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+button:hover{background:var(--raised)}
+button:active{transform:scale(.98)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+button.pri:hover{background:var(--accent);filter:none;opacity:.92}
+button.mini{height:28px;min-width:28px;padding:0 8px;font-size:var(--fs-s)}
+button.icon{width:28px;padding:0}
+#b-edit[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+button svg,.ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:inline-flex;padding:2px;gap:2px;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r-in)}
+.seg button{height:26px;border:0;background:transparent;color:var(--ink2);padding:0 10px;border-radius:5px}
+.seg button:hover{background:transparent;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+
+input[type=text],input[type=number],select{width:100%;height:32px;padding:0 8px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-ctl);font-family:var(--mono);font-size:var(--fs-s);min-width:0;
+  transition:border-color var(--t-fast) var(--ease),background-color var(--t-fast) var(--ease)}
+input[type=text]:hover,input[type=number]:hover,select:hover{border-color:var(--ink3)}
+input:disabled{background:var(--sunk);color:var(--ink3);cursor:not-allowed}
+select{appearance:none;-webkit-appearance:none;padding-right:26px;cursor:pointer;text-overflow:ellipsis;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ink3) 50%),linear-gradient(135deg,var(--ink3) 50%,transparent 50%);
+  background-position:calc(100% - 14px) 55%,calc(100% - 9px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+input[type=color]{padding:2px;height:32px;width:100%;border:1px solid var(--line2);border-radius:var(--r-ctl);background:var(--panel);cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
+input[type=range]{accent-color:var(--accent)}
+.sl{display:block;width:100%;height:16px;margin:6px 0 0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+.sl::-webkit-slider-runnable-track{height:2px;background:var(--line2);border-radius:1px}
+.sl::-moz-range-track{height:2px;background:var(--line2);border-radius:1px}
+.sl::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:var(--ink);border:2px solid var(--panel)}
+.sl::-moz-range-thumb{width:8px;height:8px;border-radius:50%;background:var(--ink);border:2px solid var(--panel)}
+.sl:hover::-webkit-slider-thumb{background:var(--accent)}
+label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-s);color:var(--ink2);min-width:0}
+.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:var(--fs-m);min-height:32px}
+
+/* ---------- shell ---------- */
+main{display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:var(--gutter);padding:var(--gutter);height:calc(100dvh - var(--head));max-width:1680px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+#left{overflow-y:auto;padding-right:4px;margin-right:-4px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+#right{min-height:0}
+.stage{display:flex;flex-direction:column;min-height:0;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
+.stage .head{padding:12px 16px 0}
+#out{flex:1;min-height:0;overflow:auto;padding:16px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+@media (max-width:900px){
+  main{display:block;height:auto;padding:12px}
+  #left{overflow:visible;margin:0;padding:0}
+  #right{margin-top:12px}
+  .stage{overflow:visible}
+  #out{overflow:visible;padding:12px}
+  .top{flex-wrap:wrap;height:auto;padding:8px 12px;position:static}
+}
+
+/* ---------- section cards (details) ---------- */
+details.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);min-width:0}
+details.card>summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px 8px 16px;cursor:pointer;user-select:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary .t{font-weight:500;font-size:var(--fs-m);color:var(--ink)}
+details.card>summary .rule{flex:1;height:7px;position:relative;
+  background:linear-gradient(var(--line2),var(--line2)) center/100% 1px no-repeat}
+details.card>summary .rule::before,details.card>summary .rule::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:var(--line2)}
+details.card>summary .rule::before{left:0} details.card>summary .rule::after{right:0}
+details.card>summary .chev{width:16px;height:16px;color:var(--ink3);transition:transform var(--t-slow) var(--ease)}
+details.card[open]>summary .chev{transform:rotate(180deg)}
+details.card>summary:hover .chev{color:var(--ink)}
+details.card>.body{padding:4px 16px 16px}
+details.sub{margin-top:8px}
+details.sub>summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-s)}
+details.sub>summary:hover{color:var(--ink)}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:12px 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{color:var(--ink2);font-size:var(--fs-s);margin:0}
+code{font-family:var(--mono);font-size:var(--fs-s);background:var(--sunk);padding:2px 6px;border-radius:4px}
+
+/* ---------- layer + material cards ---------- */
+.layer{border:1px solid var(--line);border-radius:var(--r-in);padding:12px;margin-bottom:12px;background:var(--raised)}
+.layer:last-child{margin-bottom:0}
+.layer .hd{display:flex;gap:4px;align-items:center;margin-bottom:12px}
+.layer .hd strong{font:500 var(--fs-s) var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:2px 6px;margin-right:4px;min-width:28px;text-align:center}
+.layer .hd input{flex:1;margin-right:4px}
+.layer .grid3 label.chk{align-self:end}
+
+/* ---------- right panel ---------- */
+#status{padding:0 16px}
+.tiles{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-in);overflow:hidden;margin-bottom:12px}
+.tile{background:var(--panel);padding:8px 12px;min-width:0}
+.tile .k{font-size:var(--fs-s);color:var(--ink3);white-space:nowrap}
+.tile .v{font:500 var(--fs-l)/1.3 var(--mono);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v small{font:400 var(--fs-s) var(--mono);color:var(--ink3);margin-left:2px}
+@media (max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}.tile:first-child{grid-column:1/-1}}
+.warn{background:color-mix(in srgb,var(--bad) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);border-left:3px solid var(--bad);padding:8px 12px;border-radius:var(--r-ctl);margin-bottom:8px;color:var(--ink);font-size:var(--fs-s)}
+.okline{display:flex;align-items:center;gap:8px;color:var(--ink2);font-size:var(--fs-s);margin-bottom:8px}
+.okline::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tabs button{height:36px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0 12px;color:var(--ink2);margin-bottom:-1px}
+.tabs button:hover{background:none;color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:500}
+
+.sheetwrap{background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-in);padding:12px;margin-bottom:12px;overflow-x:auto}
+.sheetwrap h3{font:500 var(--fs-s) var(--mono);color:var(--ink2);margin:0 0 8px}
+.sheetwrap svg{width:100%;height:auto;display:block;min-width:520px}
+.parts .sheetwrap svg{min-width:0}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.stat{font-family:var(--mono);font-size:var(--fs-s);color:var(--ink2)}
+.stat b{color:var(--ink);font-weight:500}
+
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-in)}
+table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:var(--fs-s)}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--raised)}
+th{font:500 var(--fs-s) var(--font);color:var(--ink3);background:var(--raised)}
+td.n,th.n{text-align:right}
+.fit-ok{color:var(--ok)} .fit-bad{color:var(--bad);font-weight:500}
+
+/* ---------- 3D viewer ---------- */
+.v3bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}
+.v3bar label{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:var(--fs-s)}
+.v3bar input[type=range]{width:120px}
+.v3wrap{position:relative;border:1px solid var(--line);border-radius:var(--r-in);background:var(--viewport);overflow:hidden}
+.v3wrap canvas{display:block;width:100%;height:clamp(320px,calc(100dvh - 320px),760px);touch-action:none}
+.v3hint{position:absolute;left:12px;bottom:8px;font-size:var(--fs-s);color:var(--ink3);pointer-events:none}
+@media (max-width:900px){.v3wrap canvas{height:56vh}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- guided flow ---------- */
+details.card>summary .num{font:500 var(--fs-s) var(--mono);color:var(--ink3);width:20px;flex:none}
+details.card>summary .sum{color:var(--ink2);font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%;text-align:right}
+details.card>summary .rule{min-width:12px}
+.opts{display:grid;gap:8px}
+.opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+button.opt{height:auto;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;white-space:normal;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r-in)}
+button.opt:hover{background:var(--raised)}
+button.opt[aria-checked=true]{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent)}
+button.opt .o-t{font-weight:500;color:var(--ink)}
+button.opt .o-d{font-size:var(--fs-s);color:var(--ink2);font-weight:400;line-height:1.35}
+button.opt:disabled{opacity:.45;cursor:not-allowed}
+button.opt.sys{flex-direction:row;align-items:center;gap:12px}
+button.opt.sys .o-b{display:flex;flex-direction:column;gap:2px;min-width:0}
+.xs{flex:none;width:96px;height:52px;background:var(--sunk);border-radius:6px;display:block}
+.xs svg{width:96px;height:52px;display:block}
+.matblock{margin-top:12px}
+.matblock:first-child{margin-top:0}
+.chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.sw{width:14px;height:14px;border-radius:4px;border:1px solid var(--line2);flex:none}
+.chip{font:400 var(--fs-s) var(--mono);color:var(--ink2);background:var(--sunk);border-radius:4px;padding:2px 6px}
+.stephead{font-size:var(--fs-s);color:var(--ink3);margin:16px 0 8px}
+.stephead:first-child{margin-top:0}
+.pwrap{margin-top:16px}
+
+/* ---------- bend check ---------- */
+.bendlist{padding:4px 0}
+.bendrow{display:grid;grid-template-columns:12px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.bendrow:first-child{border-top:0}
+.bendrow b{font-weight:500}
+.bendrow .note{margin-top:2px;line-height:1.45}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--ok);display:block}
+.dot.warn{background:var(--accent)} .dot.bad{background:var(--bad)} .dot.info{background:var(--ink3)}
+
+/* ---------- gallery ---------- */
+[hidden]{display:none!important}
+.gallery{max-width:1280px;margin:0 auto;padding:32px 24px 64px}
+.ghead h2{margin:0 0 4px;font:500 22px/1.25 var(--font)}
+.gsec{margin-top:24px}
+.gsec .stephead{margin:0 0 12px;font-size:var(--fs-s);letter-spacing:.04em;text-transform:uppercase}
+.types{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+button.tcard{height:auto;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;gap:4px;padding:12px;white-space:normal;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}
+button.tcard:hover{border-color:var(--accent);background:var(--panel)}
+button.tcard .tx{display:block;background:var(--sunk);border-radius:var(--r-in);margin-bottom:8px;padding:8px 0}
+button.tcard .tx svg{display:block;width:100%;height:96px}
+button.tcard .tt{font-weight:500;color:var(--ink)}
+button.tcard .td{font-size:var(--fs-s);color:var(--ink2);font-weight:400;line-height:1.4}
+.typebadge{font-size:var(--fs-s);color:var(--ink2);border-left:1px solid var(--line2);padding-left:12px;margin-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+@media (max-width:900px){.typebadge{display:none}}
+.sheetwrap svg[aria-label$=" section"]{width:100%;max-height:540px}
+
+</style></head><body>
+<header class="top">
+  <h1 class="brand"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l7-3 7 3-7 3z"/><path d="M3 10l7 3 7-3"/><path d="M3 14l7 3 7-3"/></svg>Canopy Builder</h1><span class="typebadge" id="sum-type"></span>
+  <span class="sp"></span>
+  <button id="b-change" hidden>Change type</button>
+  <span class="seg" role="group" aria-label="Units"><button id="u-mm" aria-pressed="true">mm</button><button id="u-in" aria-pressed="false">in</button></span>
+  <button id="b-json">Save config</button>
+  <button id="b-load">Load config</button>
+  <input type="file" id="f-json" accept=".json" hidden>
+</header>
+<section id="gallery" class="gallery"></section>
+<main id="editor" hidden>
+  <div class="col" id="left">
+    <details class="card" open><summary><span class="t">Size and shape</span><i class="rule"></i><span class="sum" id="sum-size"></span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body"><div id="s2body">
+  <div class="grid2">
+    <label>Length X<input type="number" step="any" id="c-length"></label>
+    <label>Width Z<input type="number" step="any" id="c-width"></label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button id="b-dxf">Import DXF shape</button><input type="file" id="f-dxf" accept=".dxf,.dwg" hidden>
+    <button id="b-rect" hidden>Back to rectangle</button>
+    <span class="note" id="shape-note"></span>
+  </div>
+  <details class="sub"><summary>Name, project and model</summary><div class="grid2" style="margin-top:12px">
+    <label>Name<input type="text" id="c-name"></label>
+    <label>Project<input type="text" id="c-project"></label>
+    <label>Model<input type="text" id="c-model"></label></div></details>
+  <details class="sub"><summary>DXF layer names</summary>
+      <p class="note" style="margin-top:8px">The largest closed shape is the outline (polyline, spline, ellipse, circle, or joined lines and arcs). Circles inside it become holes. Lines on <code>CUT_X</code> and <code>CUT_Z</code> set section cuts. Lines on <code>TUBE_X</code> and <code>TUBE_Z</code> set tube centre-lines. For DWG, save as DXF first.</p></details></div></div></details>
+    <details class="card" open><summary><span class="t">Materials</span><i class="rule"></i><span class="sum" id="sum-mat"></span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body"><div id="mat-pick"></div></div></details>
+    <details class="card" open><summary><span class="t">Dimensions</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body"><div id="sys-params"></div></div></details>
+    <details class="card" open><summary><span class="t">Fixings and joints</span><i class="rule"></i><span class="sum" id="sum-fix"></span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body"><div id="fix-body"></div></div></details>
+    <details class="card"><summary><span class="t">More settings</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body"><div id="s5body">
+  <div class="grid3" style="margin-bottom:12px">
+    <label class="gridonly">Grid pitch X<input type="number" step="any" id="b-gx"></label>
+    <label class="gridonly">Grid pitch Z<input type="number" step="any" id="b-gz"></label>
+    <span class="gridonly"></span>
+    <label class="gridonly">Grid origin X<input type="number" step="any" id="b-gox"></label>
+    <label class="gridonly">Grid origin Z<input type="number" step="any" id="b-goz"></label>
+  </div>
+  <div class="row" style="margin-bottom:12px"><button id="b-edit" aria-pressed="false">Edit holes on plans</button><button id="b-reset">Reset manual edits</button></div>
+  <p class="note" style="margin-bottom:12px"><span id="b-count"></span> <span id="b-hint"></span></p>
+  <div class="grid3">
+    <label>Key width<input type="number" step="any" id="k-w"></label>
+    <label>Key length<input type="number" step="any" id="k-l"></label>
+    <label>Key clearance<input type="number" step="any" id="k-clear"></label>
+    <label>Key pitch<input type="number" step="any" id="k-pitch"></label>
+    <label>Hole dia<input type="number" step="any" id="b-dia"></label>
+    <label>Hole offset from seam<input type="number" step="any" id="b-offset"></label>
+    <label>Hole pitch<input type="number" step="any" id="b-pitch"></label>
+    <label>Min edge distance<input type="number" step="any" id="b-minEdge"></label>
+    <label>Counterbore dia<input type="number" step="any" id="b-cbDia"></label>
+    <label>Counterbore depth<input type="number" step="any" id="b-cbDepth"></label>
+  </div>
+  <details class="sub" style="margin-top:16px"><summary>Edit materials and layers by hand</summary>
+  <div id="adv-body" style="margin-top:12px">
+  <p class="note" style="margin-bottom:12px">Changing anything here marks the build as hand-edited. Use Rebuild under Dimensions to go back to the standard build.</p>
+  <div class="row" style="margin-bottom:12px;align-items:flex-end"><label style="flex:1">Add a material<select id="m-lib"><option value="">Choose from the library</option></select></label><button class="mini" id="m-add"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Blank</button></div>
+  <div id="mats"></div>
+  <div class="row" style="margin:16px 0 12px;justify-content:space-between"><span class="stephead" style="margin:0">Layers, bottom to top</span><button class="mini" id="l-add"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add layer</button></div>
+  <div id="layers"></div></div></details></div></div></details>
+    <details class="card"><summary><span class="t">STEP model and A3 drawings</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body">
+  <p class="note" style="margin-bottom:8px">This page lays out the canopy, draws the sections and lists the fixings. Save the config to hand it to the Python tool for STEP and A3 sheets. The Python tool does not know the new fixings or folded custom shapes yet, so it is only reliable for plain rectangular builds.</p>
+  <code>python canopy_tool.py my_canopy.json --step --pdf</code></div></details>
+  </div>
+  <div class="col" id="right">
+    <div class="stage">
+      <div class="head"><div id="status"></div></div>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div id="out"></div>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+/* ---------------------------------------------------------------- state: material library, constructions, wizard */
+const LIB = {
+ ss304:  {name:"Stainless steel 304 (SS)", kind:"metal",   max:[3000,1500],color:"#bfc3c8",density:7930},
+ ss316:  {name:"Stainless steel 316 (SS)", kind:"metal",   max:[3000,1500],color:"#b2b7bd",density:7990},
+ ms:     {name:"Mild steel (MS)",          kind:"metal",   max:[3000,1500],color:"#6c7176",density:7850},
+ gi:     {name:"Galvanised steel (GI)",    kind:"metal",   max:[3000,1250],color:"#a7adb2",density:7850},
+ alu:    {name:"Aluminium",                kind:"metal",   max:[2500,1250],color:"#b8bcc2",density:2700},
+ brass:  {name:"Brass",                    kind:"metal",   max:[2000,1000],color:"#c9a24a",density:8500},
+ copper: {name:"Copper",                   kind:"metal",   max:[2000,1000],color:"#b87333",density:8960},
+ bronze: {name:"Bronze",                   kind:"metal",   max:[2000,1000],color:"#8c6a3b",density:8800},
+ ply:    {name:"Plywood (birch)",          kind:"wood",    max:[2400,1200],color:"#d2a679",density:680},
+ mdf:    {name:"MDF",                      kind:"wood",    max:[2440,1220],color:"#b99b73",density:750},
+ dibond: {name:"Dibond (ACM)",             kind:"plastic", max:[3050,1500],color:"#c8c8c8",density:1500},
+ acrylic:{name:"Acrylic",                  kind:"plastic", max:[3000,2000],color:"#a9d6ff",density:1190},
+ hpl:    {name:"HPL laminate",             kind:"plastic", max:[3050,1300],color:"#e8e2d4",density:1400}
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const KIND_T={metal:[0.8,1,1.2,1.3,1.5,2,2.5,3,4,5,6,8,10],wood:[6,9,12,15,18,19.05,25],other:[2,3,4,5,6,8,10]};
+const CATS=[
+ ["metal","Metal","Stainless steel, mild steel, aluminium and other metals"],
+ ["wood","Wood","Plywood or MDF, stacked or on a rib frame"],
+ ["wood_metal","Wood and metal","Wood core with a metal skin, or the reverse: metal core with a wood skin"],
+ ["other","Other","Dibond, acrylic or laminate sheet"]];
+const CAT_ROLES={metal:["metal"],wood:["wood"],wood_metal:["wood","metal"],other:["other"]};
+const ROLE_KIND={metal:"metal",wood:"wood",other:"plastic"};
+const ROLE_LABEL={metal:"Metal",wood:"Wood",other:"Sheet material"};
+const CAT_DEFAULT={metal:"tube_flat",wood:"ply_stack",wood_metal:"wood_core_skin",other:"sheet_only"};
+
+/* constructions: each one turns the wizard choices into the layer list the layout engine already understands */
+const sh=(name,code,material,t,o={})=>({name,code,material,type:"sheet",thickness:t,gap:0,keys:false,holes:false,...o});
+const tubeL=W=>({name:"Tube frame",code:"TF",material:W.frame||W.metal,type:"tube",thickness:W.p.tubeW,tube_w:W.p.tubeW,tube_t:W.p.tubeT,max_spacing:W.p.tubeSpace,perimeter:true});
+const TUBE_P=()=>[
+ {k:"tubeW",label:"Tube size",vals:[20,25,30,40,50,60,80,100],fmt:v=>dsp(v)+" x "+dsp(v)+" "+unit},
+ {k:"tubeT",label:"Tube wall",vals:[1,1.5,2,2.5,3,4,5]},
+ {k:"tubeSpace",label:"Max tube spacing"}];
+const botSpec=W=>W.cat==="wood_metal"?{k:"plyT",label:"Wood thickness",vals:KIND_T.wood}
+  :{k:"skinT",label:W.cat==="other"?"Sheet thickness":"Bottom sheet thickness",vals:KIND_T[W.cat==="other"?"other":"metal"]};
+const woodStack=(W,n,t,extra=i=>({}))=>Array.from({length:n},(_,i)=>sh(n>1?"Plywood "+(i+1):"Plywood","P"+(i+1),W.wood,t,{keys:W.keys,holes:true,stagger_x:i*(W.system==="ply_face"?500:400),stagger_z:i*(W.system==="ply_face"?300:250),...extra(i)}));
+const SYSTEMS={
+ sheet_only:{label:"Single sheet",cats:["metal","other"],
+  desc:"One flat sheet, divided into equal panels that fit the sheet size.",
+  needs:c=>c==="metal"?["metal"]:["other"],
+  params:W=>[{k:"skinT",label:"Sheet thickness",vals:KIND_T[W.cat==="metal"?"metal":"other"]}],
+  make:W=>({layers:[sh("Sheet","S",W.cat==="metal"?W.metal:W.other,W.p.skinT,{gap:1})]})},
+ tube_flat:{label:"Tube frame with bottom sheet",cats:["metal","wood_metal","other"],
+  desc:"A grid of square tube with one flat sheet fixed under it.",
+  needs:c=>c==="metal"?["metal"]:c==="wood_metal"?["wood","metal"]:["other","metal"],
+  params:W=>[botSpec(W),...TUBE_P()],
+  make:W=>{const wood=W.cat==="wood_metal";const bm=W.cat==="metal"?W.metal:wood?W.wood:W.other;
+   return {layers:[wood?sh("Wood bottom","B",bm,W.p.plyT,{keys:W.keys}):sh("Bottom sheet","M",bm,W.p.skinT,{gap:1}),tubeL(W)]}}},
+ tube_lip:{label:"Tube frame, bottom sheet with side lip",cats:["metal"],
+  desc:"The bottom sheet is folded up at the edges to wrap the frame. The flange sits on top of the tube.",
+  needs:()=>["metal"],
+  params:W=>[{k:"skinT",label:"Sheet thickness",vals:KIND_T.metal},{k:"flange",label:"Inward flange on lip"},{k:"bendR",label:"Inside bend radius",vals:[1,1.5,2,3],mult:true,fmt:v=>v+" x thickness"},...TUBE_P()],
+  make:W=>({layers:[sh("Bottom sheet","M",W.metal,W.p.skinT,{gap:1,skirt:W.p.tubeW+2*W.p.skinT,flange:W.p.flange,bend_r:W.p.bendR*W.p.skinT}),tubeL(W)]})},
+ tube_sides:{label:"Tube frame, bottom sheet and separate side sheets",cats:["metal"],rectOnly:true,
+  desc:"Flat bottom sheet plus four side sheets, with an angle trim along each side joint.",
+  needs:()=>["metal"],
+  params:W=>[{k:"skinT",label:"Sheet thickness",vals:KIND_T.metal},{k:"flange",label:"Top flange on sides"},{k:"trimLeg",label:"Edge trim leg"},...TUBE_P()],
+  make:W=>({layers:[sh("Bottom sheet","M",W.metal,W.p.skinT,{gap:1}),tubeL(W),
+    {name:"Side sheets",code:"S",material:W.metal,type:"sides",thickness:W.p.skinT,height:W.p.skinT+W.p.tubeW,flange:W.p.flange,trim_leg:W.p.trimLeg,trim_t:1.5,gap:1}]})},
+ ply_stack:{label:"Stacked plywood layers",cats:["wood"],
+  desc:"Two or more plywood layers with seams shifted, joined with key locks and bolted through.",
+  needs:()=>["wood"],
+  params:W=>[{k:"plyN",label:"Number of layers",vals:[1,2,3,4],int:true},{k:"plyT",label:"Thickness per layer",vals:KIND_T.wood}],
+  make:W=>({layers:woodStack(W,W.p.plyN,W.p.plyT)})},
+ ply_ribs:{label:"Plywood with rib frame",cats:["wood"],
+  desc:"A bottom plate and a top plate with a rib frame between them.",
+  needs:()=>["wood"],
+  defaults:()=>({height:60}),
+  params:W=>[{k:"plyT",label:"Plate thickness",vals:KIND_T.wood},{k:"ribW",label:"Rib width"},{k:"height",label:"Total height"}],
+  make:W=>({height:W.p.height,layers:[sh("Bottom plate","B",W.wood,W.p.plyT,{keys:W.keys,holes:true}),
+    {name:"Rib frame",code:"R",material:W.wood,type:"ribs",thickness:"fill",rib_width:W.p.ribW,perimeter:true},
+    sh("Top plate","T",W.wood,W.p.plyT,{keys:W.keys,holes:true,stagger_x:365})]})},
+ wood_core_skin:{label:"Wood core with metal skin and lip",cats:["wood_metal"],
+  desc:"A metal sheet with a folded lip under a plywood bottom plate, rib frame and top plate.",
+  needs:()=>["wood","metal"],
+  defaults:()=>({lip:76.2,flange:12,skinT:1.3,height:152.4}),
+  params:W=>[{k:"skinT",label:"Metal skin thickness",vals:KIND_T.metal},{k:"lip",label:"Side lip height"},{k:"flange",label:"Inward flange on lip"},{k:"bendR",label:"Inside bend radius",vals:[1,1.5,2,3],mult:true,fmt:v=>v+" x thickness"},{k:"plyT",label:"Plywood thickness",vals:KIND_T.wood},{k:"ribW",label:"Rib width"},{k:"height",label:"Total height"}],
+  make:W=>({height:W.p.height,layers:[sh("Bottom metal","M",W.metal,W.p.skinT,{gap:1,skirt:W.p.lip,flange:W.p.flange,bend_r:W.p.bendR*W.p.skinT}),
+    sh("Bottom ply","B",W.wood,W.p.plyT,{keys:W.keys,holes:true}),
+    {name:"Rib frame",code:"R",material:W.wood,type:"ribs",thickness:"fill",rib_width:W.p.ribW,perimeter:true},
+    sh("Top plate","T",W.wood,W.p.plyT,{keys:W.keys,holes:true,stagger_x:365})]})},
+ metal_core_wood:{label:"Metal core with wood skin",cats:["wood_metal"],
+  desc:"Reverse build: a wood skin on the visible side, a metal tube frame core, and a metal sheet on top.",
+  needs:()=>["wood","metal"],
+  params:W=>[{k:"plyT",label:"Wood skin thickness",vals:KIND_T.wood},{k:"skinT",label:"Metal sheet thickness",vals:KIND_T.metal},...TUBE_P()],
+  make:W=>({layers:[sh("Wood skin","W",W.wood,W.p.plyT,{keys:W.keys,holes:true}),tubeL(W),sh("Metal top sheet","M",W.metal,W.p.skinT,{gap:1,stagger_x:300,holes:true})]})},
+ metal_sheet_wood:{label:"Metal sheet core with wood skins",cats:["wood_metal"],
+  desc:"Reverse build: a metal sheet in the middle with a plywood skin on both faces, bolted through.",
+  needs:()=>["wood","metal"],
+  params:W=>[{k:"plyT",label:"Wood skin thickness",vals:KIND_T.wood},{k:"skinT",label:"Metal core thickness",vals:KIND_T.metal}],
+  make:W=>({layers:[sh("Wood skin bottom","W1",W.wood,W.p.plyT,{keys:W.keys,holes:true}),sh("Metal core","M",W.metal,W.p.skinT,{gap:1,stagger_x:300,holes:true}),sh("Wood skin top","W2",W.wood,W.p.plyT,{keys:W.keys,holes:true,stagger_x:365})]})},
+ ply_face:{label:"Plywood with face sheet",cats:["wood_metal","other"],
+  desc:"Plywood layers with a metal or plastic sheet on the visible side.",
+  needs:c=>c==="other"?["other","wood"]:["wood","metal"],
+  params:W=>[{k:"skinT",label:"Face sheet thickness",vals:KIND_T[W.cat==="other"?"other":"metal"]},{k:"plyN",label:"Plywood layers",vals:[1,2,3],int:true},{k:"plyT",label:"Thickness per layer",vals:KIND_T.wood}],
+  make:W=>({layers:[sh("Face sheet","F",W.cat==="other"?W.other:W.metal,W.p.skinT,{gap:1}),...woodStack(W,W.p.plyN,W.p.plyT)]})}
+};
+const BOLTED=["ply_stack","ply_ribs","wood_core_skin","ply_face","metal_core_wood","metal_sheet_wood"];
+const newWiz=()=>({type:null,fix:{type:"rivet",dia:4.8,pitch:150},frame:"",cat:"metal",metal:"ss304",wood:"ply",other:"dibond",system:"tube_flat",keys:false,custom:false,
+  p:{bendR:1,skinT:2,plyT:19.05,plyN:2,tubeW:40,tubeT:2,tubeSpace:600,lip:40,flange:15,trimLeg:25,height:60,ribW:38.1}});
+function newCfg(o={}){
+  const c={name:"Canopy",project:"",model:"",length:4000,width:1500,height:42,materials:{},y_base:0,outline:null,holes_in_outline:[],cut_lines:{x:[],z:[]},tube_lines:{x:[],z:[]},
+    keys:{w:100,l:25,clear:0.5,pitch:900},bolts:{enabled:false,mode:"seam",dia:10.5,offset:60,pitch:600,min_edge:40,cbore_dia:22,cbore_depth:10,grid_x:600,grid_z:400,grid_ox:0,grid_oz:0,add:[],remove:[]},layers:[],wiz:newWiz()};
+  const {wiz,materials,...rest}=o;Object.assign(c,rest);if(wiz)Object.assign(c.wiz,wiz,{p:Object.assign(c.wiz.p,wiz.p||{}),fix:Object.assign(c.wiz.fix,wiz.fix||{})});
+  if(materials)for(const [id,m] of Object.entries(materials))c.materials[id]=m;
+  return c;
+}
+function normMats(c){for(const [id,m] of Object.entries(c.materials)){const d=LIB[id]||{};if(!m.kind)m.kind=d.kind||(/alu|steel|brass|copper|bronze|titan|metal|ss|ms/i.test(m.name+id)?"metal":/ply|wood|mdf|timber/i.test(m.name+id)?"wood":"other");if(!m.density)m.density=d.density||({wood:680,metal:7850,plastic:1300}[m.kind]||700)}}
+let cfg, unit="mm", tab="3d", built=null, editHoles=false;
+/* unit helpers (internal mm) */
+const U=()=>unit==="in"?25.4:1;
+const dsp=v=>unit==="in"?(+(v/25.4).toFixed(4)):(+(+v).toFixed(3));
+const fmt=v=>unit==="in"?(v/25.4).toFixed(2)+'"':(+v).toFixed(1);
+const fmtsz=(a,b)=>fmt(a)+" x "+fmt(b);
+
+
+/* ready-made canopy types (the gallery) */
+const GROUPS=[["metal","Metal"],["wood","Wood"],["wood_metal","Wood and metal"],["other","Other materials"]];
+const FIXT={
+ rivet:{label:"Blind rivet",dias:[3.2,4,4.8,6.4]},
+ screw:{label:"Self-drilling screw",dias:[3.5,4.2,4.8,5.5,6.3]},
+ wscrew:{label:"Wood screw",dias:[4,5,6]},
+ weld:{label:"Tack weld",dias:[0]},
+ none:{label:"None",dias:[0]}};
+const TYPES=[
+ {id:"metal_sheet",group:"metal",label:"Flat metal sheet",desc:"One sheet, cut into equal panels. For thin or small canopies.",cat:"metal",system:"sheet_only",fix:null},
+ {id:"metal_tray",group:"metal",label:"Metal tray",desc:"Tube frame with a flat bottom sheet, riveted to the frame.",cat:"metal",system:"tube_flat",fix:{type:"rivet",dia:4.8,pitch:150}},
+ {id:"metal_tray_lip",group:"metal",label:"Metal tray with folded lip",desc:"Bottom sheet folded up at the edges to wrap the frame. Riveted through the lip.",cat:"metal",system:"tube_lip",fix:{type:"rivet",dia:4.8,pitch:150}},
+ {id:"metal_tray_sides",group:"metal",label:"Metal tray with side sheets",desc:"Flat bottom sheet, four side sheets and an angle trim at each joint.",cat:"metal",system:"tube_sides",fix:{type:"rivet",dia:4.8,pitch:150}},
+ {id:"ply_stack",group:"wood",label:"Stacked plywood",desc:"Several plywood layers with shifted seams, key locks and through bolts.",cat:"wood",system:"ply_stack",fix:null},
+ {id:"ply_ribs",group:"wood",label:"Plywood box with ribs",desc:"Bottom and top plate with a plywood rib frame between them.",cat:"wood",system:"ply_ribs",fix:null},
+ {id:"wood_metal_skin",group:"wood_metal",label:"Wood core, metal skin",desc:"Metal sheet with a folded lip under a plywood box. The IF-367 build.",cat:"wood_metal",system:"wood_core_skin",fix:null,mats:{metal:"alu"},size:[6400,1524]},
+ {id:"metal_core_wood",group:"wood_metal",label:"Metal core, wood skin",desc:"Wood skin on the visible side, tube frame core, metal sheet on top.",cat:"wood_metal",system:"metal_core_wood",fix:{type:"screw",dia:4.8,pitch:200}},
+ {id:"metal_sheet_wood",group:"wood_metal",label:"Metal sheet, wood skins",desc:"A metal sheet in the middle with plywood on both faces, bolted through.",cat:"wood_metal",system:"metal_sheet_wood",fix:null},
+ {id:"wood_on_frame",group:"wood_metal",label:"Wood on metal frame",desc:"Plywood bottom plate screwed to a metal tube frame.",cat:"wood_metal",system:"tube_flat",fix:{type:"screw",dia:4.8,pitch:200}},
+ {id:"ply_face_metal",group:"wood_metal",label:"Plywood with metal face",desc:"Plywood layers with a metal sheet on the visible side.",cat:"wood_metal",system:"ply_face",fix:null},
+ {id:"ply_dibond",group:"other",label:"Plywood with Dibond face",desc:"Plywood layers with a Dibond or acrylic sheet on the visible side.",cat:"other",system:"ply_face",fix:null},
+ {id:"plastic_sheet",group:"other",label:"Dibond or acrylic sheet",desc:"One flat sheet, cut into equal panels.",cat:"other",system:"sheet_only",fix:null}
+];
+const typeOf=id=>TYPES.find(x=>x.id===id);
+
+/* ---------------------------------------------------------------- geometry */
+const pointIn=(pt,poly)=>{let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[j],b=poly[i];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])ins=!ins}return ins};
+const area=p=>{let s=0;for(let i=0;i<p.length;i++){const a=p[(i+p.length-1)%p.length],b=p[i];s+=a[0]*b[1]-b[0]*a[1]}return s/2};
+function edgeDist(pt,poly){let best=1e18;for(let i=0;i<poly.length;i++){const a=poly[(i+poly.length-1)%poly.length],b=poly[i];const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz;const t=L2?Math.max(0,Math.min(1,((pt[0]-a[0])*dx+(pt[1]-a[1])*dz)/L2)):0;best=Math.min(best,Math.hypot(pt[0]-a[0]-t*dx,pt[1]-a[1]-t*dz))}return best}
+function clipRect(poly,x0,x1,z0,z1){
+  const run=(pts,ins,it)=>{const out=[];for(let i=0;i<pts.length;i++){const a=pts[(i+pts.length-1)%pts.length],b=pts[i];const ia=ins(a),ib=ins(b);if(ia&&ib)out.push(b);else if(ia&&!ib)out.push(it(a,b));else if(!ia&&ib){out.push(it(a,b));out.push(b)}}return out};
+  const ix=xv=>(a,b)=>[xv,a[1]+(b[1]-a[1])*(xv-a[0])/(b[0]-a[0])], iz=zv=>(a,b)=>[a[0]+(b[0]-a[0])*(zv-a[1])/(b[1]-a[1]),zv];
+  let p=poly.map(q=>[q[0],q[1]]);
+  const steps=[[q=>q[0]>=x0,ix(x0)],[q=>q[0]<=x1,ix(x1)],[q=>q[1]>=z0,iz(z0)],[q=>q[1]<=z1,iz(z1)]];
+  for(const [a,b] of steps){if(!p.length)break;p=run(p,a,b)}return p;
+}
+/* ---------------------------------------------------------------- layout engine (same rules as the Python tool) */
+const nFor=(total,mx,allow)=>{let n=Math.max(1,Math.ceil(total/mx));while(total/n+allow>mx+1e-6)n++;return n};
+function seamPos(lo,hi,n,off,minEnd=100){const c=(hi-lo)/n,out=[];for(let k=0;k<=n;k++){const p=lo+off+c*k;if(p-lo>minEnd&&hi-p>minEnd)out.push(Math.round(p*1000)/1000)}return out}
+
+function offsetPoly(p,d){const n=p.length,sg=area(p)>=0?1:-1,out=[];
+  for(let i=0;i<n;i++){const a=p[(i+n-1)%n],b=p[i],c=p[(i+1)%n];
+    const e0=[b[0]-a[0],b[1]-a[1]],e1=[c[0]-b[0],c[1]-b[1]],l0=Math.hypot(e0[0],e0[1])||1,l1=Math.hypot(e1[0],e1[1])||1;
+    const n0=[-e0[1]/l0*sg,e0[0]/l0*sg],n1=[-e1[1]/l1*sg,e1[0]/l1*sg],dot=n0[0]*n1[0]+n0[1]*n1[1],k=d/Math.max(1+dot,.25);
+    out.push([b[0]+(n0[0]+n1[0])*k,b[1]+(n0[1]+n1[1])*k])}
+  return out}
+function simplifyRing(p,tol){const out=[p[0]],n=p.length;let i=0;
+  while(i<n-1){let j=i+1;
+    while(j<n){const a=p[i],b=p[j],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1;let ok=true;
+      for(let k=i+1;k<j;k++){if(Math.abs((p[k][0]-a[0])*dz-(p[k][1]-a[1])*dx)/L>tol){ok=false;break}}
+      if(!ok)break;j++}
+    j=Math.max(i+1,j-1);out.push(p[j]);i=j}
+  return out}
+function segPoly(m,w){const dx=m.x2-m.x1,dz=m.z2-m.z1,l=Math.hypot(dx,dz)||1,nx=-dz/l*w/2,nz=dx/l*w/2;
+  return [[m.x1+nx,m.z1+nz],[m.x2+nx,m.z2+nz],[m.x2-nx,m.z2-nz],[m.x1-nx,m.z1-nz]]}
+function build(c){
+  const warns=[];
+  const isRect=!c.outline;
+  let outline,bx0,bx1,bz0,bz1;
+  if(c.outline){outline=c.outline;const xs=outline.map(p=>p[0]),zs=outline.map(p=>p[1]);bx0=Math.min(...xs);bx1=Math.max(...xs);bz0=Math.min(...zs);bz1=Math.max(...zs)}
+  else{bx0=-c.length/2;bx1=c.length/2;bz0=-c.width/2;bz1=c.width/2;outline=[[bx0,bz0],[bx1,bz0],[bx1,bz1],[bx0,bz1]]}
+  const [obx0,obx1,obz0,obz1]=[bx0,bx1,bz0,bz1];
+  const sideT=Math.max(0,...c.layers.filter(l=>(l.type||"sheet")==="sides"&&l.thickness!=="fill").map(l=>+l.thickness||0));
+  if(isRect&&sideT>0){bx0+=sideT;bx1-=sideT;bz0+=sideT;bz1-=sideT;outline=[[bx0,bz0],[bx1,bz0],[bx1,bz1],[bx0,bz1]]}
+  const LL=bx1-bx0,WW=bz1-bz0,OLL=obx1-obx0,OWW=obz1-obz0;
+  const stk=c.layers.filter(l=>(l.type||"sheet")!=="sides");
+  const fixed=stk.reduce((s,l)=>s+(l.thickness==="fill"?0:+l.thickness),0), nfill=stk.filter(l=>l.thickness==="fill").length;
+  const layers=[];let y=c.y_base||0;
+  c.layers.forEach((ld,li)=>{
+    const t=ld.thickness==="fill"?(c.height-fixed)/Math.max(nfill,1):+ld.thickness;
+    const isSides=(ld.type||"sheet")==="sides";
+    const L={cfg:ld,index:li,name:ld.name,type:ld.type||"sheet",mat:c.materials[ld.material]||{name:"?",max:[2400,1200],color:"#ccc"},matId:ld.material,t,y0:y,y1:y+t,code:ld.code||("L"+(li+1)),
+      keys:!!ld.keys&&(ld.type||"sheet")==="sheet",holesOn:ld.holes!==false&&(ld.type||"sheet")==="sheet",skirt:+ld.skirt||0,flange:+ld.flange||0,gap:+ld.gap||0,panels:[],members:[],sx:[],sz:[],xs:[],zs:[],trim:[]};
+    if(isSides){L.y0=c.y_base||0;L.y1=L.y0+(+ld.height||c.height)}
+    L.bend=bendCalc(L.mat,t,+ld.bend_r||0,L.skirt,L.flange);L.fa=L.bend.fa;
+    L.equalGap=!(ld.stagger_x||ld.stagger_z||(c.cut_lines&&(c.cut_lines.x.length||c.cut_lines.z.length)));
+    if(!isSides)y+=t;layers.push(L);
+  });
+  if(Math.abs(y-(c.y_base||0)-c.height)>0.05)warns.push(`Layer stack is ${fmt(y-(c.y_base||0))}, canopy height is ${fmt(c.height)}.`);
+  { const skL=layers.filter(l=>l.type==="sheet"&&l.skirt);
+    for(const L of layers){let ins=0;if(skL.length&&!L.skirt&&["sheet","ribs","tube"].includes(L.type)){for(const s of skL){if(L.y0<s.y0+s.skirt-1e-6){ins=Math.max(ins,s.t);if(s.flange&&L.y1>s.y0+s.skirt-s.t+1e-6)ins=Math.max(ins,s.flange+0.5)}}}L.ol=ins?(isRect?[[bx0+ins,bz0+ins],[bx1-ins,bz0+ins],[bx1-ins,bz1-ins],[bx0+ins,bz1-ins]]:offsetPoly(outline,ins)):outline;if(isRect||!ins)L.bb=[bx0+ins,bx1-ins,bz0+ins,bz1-ins];else{const xs=L.ol.map(q=>q[0]),zs=L.ol.map(q=>q[1]);L.bb=[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)]}} }
+  const K=c.keys,keyw=K.w,keyl=K.l,kcl=K.clear,kp=K.pitch;
+  const sheets=layers.filter(l=>l.type==="sheet");
+  for(const L of sheets){
+    const [lx0,lx1,lz0,lz1]=L.bb,lLL=lx1-lx0,lWW=lz1-lz0;
+    const [ma,mb]=L.mat.max;const ori=L.cfg.orient||"auto";const longx=ori==="auto"?lLL>=lWW:ori==="long-x";
+    const [mx,mz]=longx?[ma,mb]:[mb,ma];const allow=L.fa;const tab=L.keys?keyl:0;
+    const cl=c.cut_lines||{x:[],z:[]};
+    if(cl.x.length||cl.z.length){L.sx=[...cl.x].sort((a,b)=>a-b);L.sz=[...cl.z].sort((a,b)=>a-b)}
+    else{const nx=nFor(lLL,mx-tab,allow),nz=nFor(lWW,mz-tab,allow);L.sx=seamPos(lx0,lx1,nx,+L.cfg.stagger_x||0);L.sz=seamPos(lz0,lz1,nz,+L.cfg.stagger_z||0);if(!L.sx.length&&nx>1)L.sx=seamPos(lx0,lx1,nx,0)}
+    L.xs=[lx0,...L.sx,lx1];L.zs=[lz0,...L.sz,lz1];
+    let pid=0;const grid={};
+    for(let ix=0;ix<L.xs.length-1;ix++)for(let iz=0;iz<L.zs.length-1;iz++){
+      let x0,x1,z0,z1;
+      if(L.gap&&L.equalGap){const nx=L.xs.length-1,nz=L.zs.length-1,px=(lLL-(nx-1)*L.gap)/nx,pz=(lWW-(nz-1)*L.gap)/nz;x0=lx0+ix*(px+L.gap);x1=x0+px;z0=lz0+iz*(pz+L.gap);z1=z0+pz}
+      else{x0=L.xs[ix]+(ix>0?L.gap/2:0);x1=L.xs[ix+1]-(ix<L.xs.length-2?L.gap/2:0);z0=L.zs[iz]+(iz>0?L.gap/2:0);z1=L.zs[iz+1]-(iz<L.zs.length-2?L.gap/2:0)}
+      let shape=isRect?[[x0,z0],[x1,z0],[x1,z1],[x0,z1]]:clipRect(L.ol,x0,x1,z0,z1);
+      if(!isRect&&(shape.length<3||Math.abs(area(shape))<1))continue;
+      pid++;
+      const p={layer:L,ix,iz,id:L.code+"-"+String(pid).padStart(2,"0"),rect:[x0,x1,z0,z1],shape,adds:[],cuts:[],holes:[],edges:new Set()};
+      if(x0<=lx0+1e-6)p.edges.add("xmin");if(x1>=lx1-1e-6)p.edges.add("xmax");if(z0<=lz0+1e-6)p.edges.add("zmin");if(z1>=lz1-1e-6)p.edges.add("zmax");
+      if(!isRect&&L.skirt){p.rim=[];for(let k=0;k<shape.length;k++){const a=shape[k],b=shape[(k+1)%shape.length],ln=Math.hypot(b[0]-a[0],b[1]-a[1]);if(ln>1&&edgeDist([(a[0]+b[0])/2,(a[1]+b[1])/2],outline)<0.6)p.rim.push({a,b,n:[-(b[1]-a[1])/ln,(b[0]-a[0])/ln]})}}
+      L.panels.push(p);grid[ix+","+iz]=p;
+    }
+    if(L.keys){
+      const segKeys=(a,b)=>{const ln=b-a;if(ln<2*keyw+40)return[];const nk=Math.max(1,Math.round(ln/kp));return Array.from({length:nk},(_,k)=>a+ln*(k+.5)/nk)};
+      for(const pa of L.panels){
+        const {ix,iz}=pa;let pb=grid[(ix+1)+","+iz];
+        if(pb){const sx=L.xs[ix+1];const za=Math.max(pa.rect[2],pb.rect[2]),zb=Math.min(pa.rect[3],pb.rect[3]);
+          for(const zc of segKeys(za,zb)){const ownA=(ix+iz)%2===0,own=ownA?pa:pb,oth=ownA?pb:pa,d=ownA?1:-1;
+            own.adds.push([sx-(d>0?0:keyl),sx+(d>0?keyl:0),zc-keyw/2,zc+keyw/2]);
+            oth.cuts.push([d>0?sx-kcl:sx-keyl-kcl,d>0?sx+keyl+kcl:sx+kcl,zc-keyw/2-kcl,zc+keyw/2+kcl])}}
+        pb=grid[ix+","+(iz+1)];
+        if(pb){const sz=L.zs[iz+1];const xa=Math.max(pa.rect[0],pb.rect[0]),xb=Math.min(pa.rect[1],pb.rect[1]);
+          for(const xc of segKeys(xa,xb)){const ownA=(ix+iz)%2===0,own=ownA?pa:pb,oth=ownA?pb:pa,d=ownA?1:-1;
+            own.adds.push([xc-keyw/2,xc+keyw/2,sz-(d>0?0:keyl),sz+(d>0?keyl:0)]);
+            oth.cuts.push([xc-keyw/2-kcl,xc+keyw/2+kcl,d>0?sz-kcl:sz-keyl-kcl,d>0?sz+keyl+kcl:sz+kcl])}}
+      }
+    }
+    for(const p of L.panels){
+      const xs=[p.rect[0],p.rect[1]],zs=[p.rect[2],p.rect[3]];
+      for(const a of p.adds){xs.push(a[0],a[1]);zs.push(a[2],a[3])}
+      p.bbox=[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)];
+      const sw=p.bbox[1]-p.bbox[0],sh=p.bbox[3]-p.bbox[2],sk=L.fa;
+      p.flat=[sw+sk*((p.edges.has("xmin")?1:0)+(p.edges.has("xmax")?1:0)),sh+sk*((p.edges.has("zmin")?1:0)+(p.edges.has("zmax")?1:0))];
+      if(!isRect&&L.skirt&&p.rim&&p.rim.length){const q=p.shape.map(v=>[v[0],v[1]]);for(const e of p.rim){for(const v of [e.a,e.b])q.push([v[0]-e.n[0]*sk,v[1]-e.n[1]*sk])}const xs=q.map(v=>v[0]),zs=q.map(v=>v[1]);p.flat=[Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs)]}
+      p.fit=Math.max(...p.flat)<=Math.max(ma,mb)+1e-6&&Math.min(...p.flat)<=Math.min(ma,mb)+1e-6;
+      if(!p.fit)warns.push(`${p.id} flat ${fmtsz(p.flat[0],p.flat[1])} exceeds ${L.mat.name} max ${fmtsz(Math.max(ma,mb),Math.min(ma,mb))}`);
+    }
+  }
+  /* aligned holes */
+  const B=c.bolts,off=B.offset,pitch=B.pitch,me=B.min_edge;
+  const allx=[...new Set(sheets.flatMap(l=>l.sx))].sort((a,b)=>a-b),allz=[...new Set(sheets.flatMap(l=>l.sz))].sort((a,b)=>a-b);
+  const along=(lo,hi)=>{const n=Math.max(1,Math.round((hi-lo-2*me)/pitch));return Array.from({length:n},(_,k)=>lo+me+(hi-lo-2*me)*(k+.5)/n)};
+  const cand=new Map();
+  const addc=(x,z)=>cand.set(x.toFixed(1)+","+z.toFixed(1),[+x.toFixed(1),+z.toFixed(1)]);
+  const mode=B.enabled===false?"none":(B.mode||"seam");
+  if(mode==="seam"){
+    for(const s of allx)for(const sg of[-1,1])for(const zz of along(bz0,bz1))addc(s+sg*off,zz);
+    for(const s of allz)for(const sg of[-1,1])for(const xx of along(bx0,bx1))addc(xx,s+sg*off);
+  }else if(mode==="grid"){
+    const gx=+B.grid_x||600,gz=+B.grid_z||400,ox=+B.grid_ox||0,oz=+B.grid_oz||0;
+    for(let k=Math.floor((bx0-ox)/gx)-1;ox+k*gx<bx1+gx;k++)for(let m=Math.floor((bz0-oz)/gz)-1;oz+m*gz<bz1+gz;m++)addc(ox+k*gx,oz+m*gz);
+  }
+  const keyrects=sheets.flatMap(l=>l.panels.flatMap(p=>[...p.adds,...p.cuts]));
+  const holes=[];
+  for(const [hx,hz] of cand.values()){
+    if(!pointIn([hx,hz],outline)||edgeDist([hx,hz],outline)<me)continue;
+    if(allx.some(s=>Math.abs(hx-s)<me)||allz.some(s=>Math.abs(hz-s)<me))continue;
+    if(keyrects.some(r=>r[0]-20<hx&&hx<r[1]+20&&r[2]-20<hz&&hz<r[3]+20))continue;
+    holes.push([hx,hz]);
+  }
+  holes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  { const rem=B.remove||[];for(let i=holes.length-1;i>=0;i--)if(rem.some(r=>Math.abs(holes[i][0]-r[0])<6&&Math.abs(holes[i][1]-r[1])<6))holes.splice(i,1);
+    for(const a of(B.add||[]))if(!holes.some(h=>h[0]===a[0]&&h[1]===a[1]))holes.push([a[0],a[1]]); }
+  if(B.enabled!==false)for(const h of(c.holes_in_outline||[]))holes.push([h[0],h[1]]);
+  for(const L of sheets)if(L.holesOn)for(const p of L.panels)for(const h of holes)if(pointIn(h,p.shape))p.holes.push(h);
+  /* ribs */
+  layers.forEach((R,ri)=>{
+    if(R.type!=="ribs"&&R.type!=="tube")return;
+    const [lx0,lx1,lz0,lz1]=R.bb;const isTube=R.type==="tube";
+    const rt=isTube?(+R.cfg.tube_w||40):(+R.cfg.rib_width||38.1);R.tubeT=+R.cfg.tube_t||2;
+    const below=[...layers.slice(0,ri)].reverse().find(l=>l.type==="sheet"),above=layers.slice(ri+1).find(l=>l.type==="sheet");
+    let rx=[...new Set([below,above].filter(Boolean).flatMap(l=>l.sx))],rz=[...new Set([below,above].filter(Boolean).flatMap(l=>l.sz))];
+    const tl=c.tube_lines||{x:[],z:[]};const useTL=isTube&&(tl.x.length||tl.z.length);
+    if(useTL){rx=[...tl.x];rz=[...tl.z]}
+    else if(isTube&&(+R.cfg.max_spacing)>0){const ms=+R.cfg.max_spacing;const fillp=(pos,lo,hi)=>{const q=[...new Set([lo+rt/2,...pos,hi-rt/2])].sort((a,b)=>a-b),o=[];for(let i=0;i<q.length-1;i++){const n=Math.max(1,Math.ceil((q[i+1]-q[i])/ms));for(let k=0;k<n;k++)o.push(q[i]+(q[i+1]-q[i])*k/n)}o.push(q[q.length-1]);return [...new Set(o.map(v=>+v.toFixed(3)))]};rx=fillp(rx,lx0,lx1);rz=fillp(rz,lz0,lz1)}
+    if(R.cfg.perimeter!==false&&isRect&&!useTL){rx=[...new Set([...rx,lx0+rt/2,lx1-rt/2])];rz=[...new Set([...rz,lz0+rt/2,lz1-rt/2])]}
+    rx.sort((a,b)=>a-b);rz.sort((a,b)=>a-b);
+    let mem=rx.map(s=>({axis:"z",pos:s,a:lz0,b:lz1}));
+    for(const s of rz){const cuts=[lx0,...rx,lx1];for(let k=0;k<cuts.length-1;k++){const a=cuts[k]+(k>0?rt/2:0),b=cuts[k+1]-(k<cuts.length-2?rt/2:0);if(b-a>50)mem.push({axis:"x",pos:s,a,b})}}
+    if(!isRect){const dom=R.cfg.perimeter!==false?offsetPoly(R.ol,rt):R.ol;const out=[];for(const m of mem){const n=80;let run=null;for(let k=0;k<=n;k++){const t=m.a+(m.b-m.a)*k/n;const pt=m.axis==="z"?[m.pos,t]:[t,m.pos];const ins=pointIn(pt,dom);if(ins&&run===null)run=t;if((!ins||k===n)&&run!==null){const e=ins?t:m.a+(m.b-m.a)*(k-1)/n;if(e-run>80)out.push({...m,a:run,b:e});run=null}}}mem=out}
+    if(!isRect&&R.cfg.perimeter!==false){const rp=offsetPoly(R.ol,rt/2),ring=simplifyRing(rp.concat([rp[0]]),1.5);for(let k=0;k<ring.length-1;k++){const a=ring[k],b=ring[k+1],ln=Math.hypot(b[0]-a[0],b[1]-a[1]);if(ln>20)mem.push({axis:"s",rim:true,x1:a[0],z1:a[1],x2:b[0],z2:b[1],pos:0,a:0,b:ln})}}
+    R.members=mem;R.ribW=rt;
+    for(const m of mem){m.len=m.b-m.a;m.slots=[];if(m.len>500&&!isTube){const n=Math.floor((m.len-200)/400)+1,st=m.a+(m.len-(n-1)*400)/2;m.slots=Array.from({length:n},(_,k)=>st+k*400)}}
+    if(!isTube)for(const h of holes)for(const m of mem){const d=m.axis==="z"?Math.abs(h[0]-m.pos):Math.abs(h[1]-m.pos);const al=m.axis==="z"?h[1]:h[0];if(al>=m.a-1&&al<=m.b+1&&d<rt/2+B.cbore_dia/2+2){warns.push(`Hole (${h[0].toFixed(0)}, ${h[1].toFixed(0)}) is close to a rib.`);break}}
+  });
+  for(const L of layers){
+    if(L.type!=="sides")continue;
+    if(!isRect){warns.push(L.name+": separate side panels are only generated for rectangular outlines.");continue}
+    const t=L.t,hg=L.y1-L.y0,fl=+L.cfg.flange||0;L.flange=fl;L.h=hg;
+    const [ma,mb]=L.mat.max,ML=Math.max(ma,mb),MS=Math.min(ma,mb);
+    if(hg+fl>MS+1e-6)warns.push(`${L.name}: height ${fmt(hg)} + flange ${fmt(fl)} exceeds max ${fmt(MS)}.`);
+    let pid=0;
+    for(const [edge,lo,hi] of [["xmin",obz0,obz1],["xmax",obz0,obz1],["zmin",obx0+t,obx1-t],["zmax",obx0+t,obx1-t]]){
+      const ln=hi-lo,n=nFor(ln,ML,0),pl=(ln-(n-1)*L.gap)/n;
+      for(let k=0;k<n;k++){const a0=lo+k*(pl+L.gap),a1=a0+pl;pid++;
+        const p={layer:L,wall:true,edge,id:L.code+"-"+String(pid).padStart(2,"0"),along:[a0,a1],ix:0,iz:0,rect:[0,pl,0,hg],shape:[[0,0],[pl,0],[pl,hg],[0,hg]],adds:[],cuts:[],holes:[],edges:new Set(),bbox:[0,pl,0,hg],flat:[pl,hg+fl]};
+        p.fit=Math.max(...p.flat)<=ML+1e-6&&Math.min(...p.flat)<=MS+1e-6;
+        if(!p.fit)warns.push(`${p.id} flat ${fmtsz(p.flat[0],p.flat[1])} exceeds ${L.mat.name} max ${fmtsz(ML,MS)}`);
+        L.panels.push(p)}}
+    const leg=+L.cfg.trim_leg||0;
+    if(leg>0){L.trimLeg=leg;L.trimT=+L.cfg.trim_t||1.5;L.trim=[{edge:"xmin",len:OWW-2*t},{edge:"xmax",len:OWW-2*t},{edge:"zmin",len:OLL-2*t},{edge:"zmax",len:OLL-2*t}]}
+  }
+  return {cfg:c,outline,bbox:[obx0,obx1,obz0,obz1],ibbox:[bx0,bx1,bz0,bz1],isRect,layers,holes,warns};
+}
+function uniqueParts(L){
+  const groups=[];
+  for(const p of L.panels){
+    const x0=p.bbox[0],z0=p.bbox[2],r0=v=>Math.round(v);
+    const sig=JSON.stringify([p.shape.map(q=>[r0(q[0]-x0),r0(q[1]-z0)]).sort(),p.adds.map(r=>[r0(r[0]-x0),r0(r[1]-x0),r0(r[2]-z0),r0(r[3]-z0)]).sort(),p.cuts.map(r=>[r0(r[0]-x0),r0(r[1]-x0),r0(r[2]-z0),r0(r[3]-z0)]).sort(),p.holes.map(h=>[r0(h[0]-x0),r0(h[1]-z0)]).sort(),L.skirt?[...p.edges].sort().concat(p.rim?[p.rim.length]:[]):[]]);
+    const g=groups.find(g=>g.sig===sig);g?g.list.push(p):groups.push({sig,rep:p,list:[p]});
+  }
+  return groups;
+}
+function partItems(R){
+  const items=[];let n=0;
+  for(const L of R.layers){
+    if(L.type==="sheet"||L.type==="sides")for(const g of uniqueParts(L)){n++;const p=g.rep;items.push({n,L,kind:"sheet",rep:p,list:g.list,qty:g.list.length,pn:(R.cfg.model||R.cfg.name)+" - "+g.list[0].id+(g.list.length>1?".."+g.list[g.list.length-1].id.slice(-2):""),w:p.bbox[1]-p.bbox[0],h:p.bbox[3]-p.bbox[2],flat:p.flat,fit:g.list.every(q=>q.fit)});
+      if(L.type==="sides"&&L.trim.length){const gs=new Map();for(const tr of L.trim){const k=Math.round(tr.len);(gs.get(k)||gs.set(k,[]).get(k)).push(tr)}
+        for(const [ln,trs] of [...gs].sort((a,b)=>a[0]-b[0])){n++;items.push({n,L,kind:"trim",rep:trs[0],list:trs,qty:trs.length,pn:(R.cfg.model||R.cfg.name)+" - "+L.code+"-TRIM"+ln,w:ln,h:L.trimLeg,flat:[ln,2*L.trimLeg],fit:true})}}}
+    else{const gs=new Map();const rimM=L.members.filter(m=>m.rim);if(rimM.length){n++;const tot=rimM.reduce((a,m)=>a+m.len,0);items.push({n,L,kind:"rib",rep:{len:tot,axis:"s"},list:rimM,qty:1,pn:(R.cfg.model||R.cfg.name)+" - "+L.code+"-RIM rolled",w:tot,h:L.ribW,flat:[tot,L.t],fit:true})}
+      for(const m of L.members.filter(m=>!m.rim)){const k=m.axis+Math.round(m.len);(gs.get(k)||gs.set(k,[]).get(k)).push(m)}
+      for(const [k,ms] of [...gs].sort())  {n++;items.push({n,L,kind:"rib",rep:ms[0],list:ms,qty:ms.length,pn:(R.cfg.model||R.cfg.name)+" - "+L.code+"-"+k.toUpperCase(),w:ms[0].len,h:L.ribW,flat:[ms[0].len,L.t],fit:ms[0].len<=Math.max(...L.mat.max)})}}
+  }
+  return items;
+}
+const DENS={ply:680,alu:2700,dibond:1500,acrylic:1190};
+function weightKg(R){let w=0;for(const L of R.layers){const d=L.mat.density||DENS[L.matId]||700;if(L.type==="sheet"||L.type==="sides")for(const p of L.panels)w+=Math.abs(area(p.shape))*L.t*1e-9*d;else if(L.type==="tube"){const ar=L.ribW*L.t-(L.ribW-2*L.tubeT)*(L.t-2*L.tubeT);for(const m of L.members)w+=m.len*ar*1e-9*d}else for(const m of L.members)w+=m.len*L.ribW*L.t*1e-9*d}return w}
+
+/* ---------------------------------------------------------------- svg drawing */
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const pts=(shape,fx,fz)=>shape.map(q=>fx(q[0]).toFixed(1)+","+fz(q[1]).toFixed(1)).join(" ");
+function planSVG(R,L,opts={}){
+  const [bx0,bx1,bz0,bz1]=R.bbox,LL=bx1-bx0,WW=bz1-bz0,m=Math.max(LL,WW)*0.09,fs=Math.max(LL,WW)/105;
+  const X=x=>x-bx0,Z=z=>bz1-z; // plan, z up
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m*0.4} ${-m*1.1} ${LL+m*1.6} ${WW+m*2.1}" role="img" aria-label="${esc(L.name)} plan">`;
+  const mat=L.mat.color;
+  if(L.type==="sheet"){
+    for(const p of L.panels){
+      s+=`<polygon points="${pts(p.shape,X,Z)}" fill="${mat}" fill-opacity=".55" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+      for(const r of p.adds)s+=`<rect x="${X(r[0])}" y="${Z(r[3])}" width="${r[1]-r[0]}" height="${r[3]-r[2]}" fill="${mat}" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+      for(const r of p.cuts)s+=`<rect x="${X(r[0])}" y="${Z(r[3])}" width="${r[1]-r[0]}" height="${r[3]-r[2]}" fill="var(--sheet)" stroke="var(--bad)" stroke-dasharray="3 2" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+      const cx=X((p.bbox[0]+p.bbox[1])/2),cz=Z((p.bbox[2]+p.bbox[3])/2);
+      s+=`<text x="${cx}" y="${cz-fs*.2}" font-size="${fs*1.6}" text-anchor="middle" fill="currentColor" font-weight="500">${p.id}</text><text x="${cx}" y="${cz+fs*1.2}" font-size="${fs*1.3}" text-anchor="middle" fill="currentColor" opacity=".8">${esc(fmtsz(p.bbox[1]-p.bbox[0],p.bbox[3]-p.bbox[2]))}</text>`;
+    }
+    if(L.holesOn)for(const h of R.holes)s+=`<circle cx="${X(h[0])}" cy="${Z(h[1])}" r="${Math.max(R.cfg.bolts.dia/2,fs*.18)}" fill="var(--sheet)" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    // dim chains
+    const dy=-m*.45;
+    for(let i=0;i<L.xs.length-1;i++){const a=L.xs[i],b=L.xs[i+1];s+=`<line x1="${X(a)}" x2="${X(b)}" y1="${dy}" y2="${dy}" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/><text x="${X((a+b)/2)}" y="${dy-fs*.35}" font-size="${fs*1.5}" text-anchor="middle" fill="currentColor">${esc(unit==="in"?(((b-a)/25.4).toFixed(2)):(b-a).toFixed(0))}</text>`}
+    const dx=LL+m*.45;
+    for(let i=0;i<L.zs.length-1;i++){const a=L.zs[i],b=L.zs[i+1];s+=`<line y1="${Z(a)}" y2="${Z(b)}" x1="${dx}" x2="${dx}" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/><text transform="translate(${dx+fs*1.1} ${Z((a+b)/2)}) rotate(90)" font-size="${fs*1.5}" text-anchor="middle" fill="currentColor">${esc(unit==="in"?(((b-a)/25.4).toFixed(2)):(b-a).toFixed(0))}</text>`}
+  }else if(L.type==="sides"){
+    const t=Math.max(L.t,Math.max(LL,WW)/260);
+    for(const p of L.panels){const [a0,a1]=p.along;const r={xmin:[bx0,a0,t,a1-a0],xmax:[bx1-t,a0,t,a1-a0],zmin:[a0,bz0,a1-a0,t],zmax:[a0,bz1-t,a1-a0,t]}[p.edge];
+      s+=`<rect x="${X(r[0])}" y="${Z(r[1]+r[3])}" width="${r[2]}" height="${r[3]}" fill="${mat}" fill-opacity=".8" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+      const cx=X(r[0]+r[2]/2)+(p.edge==="xmin"?fs*3:p.edge==="xmax"?-fs*3:0),cz=Z(r[1]+r[3]/2)+(p.edge==="zmin"?-fs*2:p.edge==="zmax"?fs*2:0);
+      s+=`<text x="${cx}" y="${cz}" font-size="${fs*1.1}" text-anchor="middle" fill="currentColor">${p.id}</text>`}
+  }else{
+    const rt=L.ribW;
+    for(const mm of L.members){if(mm.axis==="s"){s+=`<polygon points="${pts(segPoly(mm,rt),X,Z)}" fill="${mat}" fill-opacity=".8" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;continue}const r=mm.axis==="z"?[mm.pos-rt/2,mm.pos+rt/2,mm.a,mm.b]:[mm.a,mm.b,mm.pos-rt/2,mm.pos+rt/2];
+      s+=`<rect x="${X(r[0])}" y="${Z(r[3])}" width="${r[1]-r[0]}" height="${r[3]-r[2]}" fill="${mat}" fill-opacity=".8" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/>`}
+  }
+  return s+"</svg>";
+}
+const C30=Math.cos(Math.PI/6),S30=.5;
+const iso=(x,y,z)=>[(x-z)*C30,-(y-(x+z)*S30)];
+function explodedSVG(R){
+  const [bx0,bx1,bz0,bz1]=R.bbox,LL=bx1-bx0,WW=bz1-bz0,H=R.layers.filter(l=>l.type!=="sides").reduce((s,l)=>s+l.t,0);
+  const gap=Math.max(H*1.5,.07*Math.max(LL,WW));
+  const items=[];
+  const addExt=(shape,y0,y1,color,k)=>{
+    let p=shape.map(q=>[q[0],q[1]]);if(area(p)<0)p.reverse();
+    const faces=[];
+    for(let i=0;i<p.length;i++){const a=p[(i+p.length-1)%p.length],b=p[i];const nx=b[1]-a[1],nz=-(b[0]-a[0]);
+      if(nx+nz>0)faces.push([iso(a[0],y0,a[1]),iso(b[0],y0,b[1]),iso(b[0],y1,b[1]),iso(a[0],y1,a[1])])}
+    faces.push(p.map(q=>iso(q[0],y1,q[1])));
+    items.push({faces,color,k});
+  };
+  R.layers.forEach((L,i)=>{const yb=i*gap;
+    if(L.type==="sheet")for(const p of L.panels)addExt(p.shape,yb,yb+Math.max(L.t*3,gap*.04),L.mat.color,i);
+    else if(L.type==="sides"){const t=L.t;for(const p of L.panels){const [a0,a1]=p.along;const r={xmin:[[bx0,a0],[bx0+t,a0],[bx0+t,a1],[bx0,a1]],xmax:[[bx1-t,a0],[bx1,a0],[bx1,a1],[bx1-t,a1]],zmin:[[a0,bz0],[a1,bz0],[a1,bz0+t],[a0,bz0+t]],zmax:[[a0,bz1-t],[a1,bz1-t],[a1,bz1],[a0,bz1]]}[p.edge];addExt(r,yb,yb+(L.y1-L.y0),L.mat.color,i)}}
+    else for(const m of L.members){const rt=L.ribW;const r=m.axis==="s"?segPoly(m,rt):m.axis==="z"?[[m.pos-rt/2,m.a],[m.pos+rt/2,m.a],[m.pos+rt/2,m.b],[m.pos-rt/2,m.b]]:[[m.a,m.pos-rt/2],[m.b,m.pos-rt/2],[m.b,m.pos+rt/2],[m.a,m.pos+rt/2]];addExt(r,yb,yb+Math.max(L.t*1.2,gap*.04),L.mat.color,i)}});
+  let all=items.flatMap(it=>it.faces.flat());const minx=Math.min(...all.map(p=>p[0])),maxx=Math.max(...all.map(p=>p[0])),miny=Math.min(...all.map(p=>p[1])),maxy=Math.max(...all.map(p=>p[1]));
+  const pad=(maxx-minx)*.12;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minx-pad*.2} ${miny-pad*.3} ${maxx-minx+pad*1.8} ${maxy-miny+pad*.6}" role="img" aria-label="Exploded assembly">`;
+  for(const it of items.sort((a,b)=>a.k-b.k))for(const f of it.faces)s+=`<polygon points="${f.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="${it.color}" stroke="currentColor" stroke-opacity=".6" stroke-width=".7" vector-effect="non-scaling-stroke"/>`;
+  const fs=(maxx-minx)/70;
+  R.layers.forEach((L,i)=>{const pp=iso(bx1,i*gap,bz0);s+=`<text x="${pp[0]+fs}" y="${pp[1]}" font-size="${fs}" fill="currentColor">${esc(L.code+" "+L.name)}</text>`});
+  return s+"</svg>";
+}
+function partSVG(R,it){
+  const L=it.L;let w,h,shape,adds=[],cuts=[],holes=[],slots=[];
+  if(it.kind==="trim"){w=it.rep.len;h=L.trimLeg;shape=[[0,0],[w,0],[w,h],[0,h]]}
+  else if(it.kind==="rib"){w=it.rep.len;h=L.ribW;shape=[[0,0],[w,0],[w,h],[0,h]]}
+  else{const p=it.rep;const x0=p.bbox[0],z0=p.bbox[2];w=it.w;h=it.h;shape=p.shape.map(q=>[q[0]-x0,q[1]-z0]);adds=p.adds.map(r=>[r[0]-x0,r[1]-x0,r[2]-z0,r[3]-z0]);cuts=p.cuts.map(r=>[r[0]-x0,r[1]-x0,r[2]-z0,r[3]-z0]);holes=p.holes.map(q=>[q[0]-x0,q[1]-z0])}
+  const sk=L.fa,m=Math.max(w,h)*.16,fs=Math.max(w,h)/70,Z=z=>h-z;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m-sk} ${-m-sk} ${w+2*m+2*sk+w*.0} ${h+2*m+2*sk+ (holes.length?0:0)}" role="img" aria-label="${esc(it.pn)}">`;
+  if(sk&&it.kind==="sheet"){const E=it.rep.edges;
+    if(E.has("xmin"))s+=`<rect x="${-sk}" y="0" width="${sk}" height="${h}" fill="var(--grid)" stroke="currentColor" stroke-dasharray="4 3" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;
+    if(E.has("xmax"))s+=`<rect x="${w}" y="0" width="${sk}" height="${h}" fill="var(--grid)" stroke="currentColor" stroke-dasharray="4 3" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;
+    if(E.has("zmax"))s+=`<rect x="0" y="${-sk}" width="${w}" height="${sk}" fill="var(--grid)" stroke="currentColor" stroke-dasharray="4 3" stroke-width=".8" vector-effect="non-scaling-stroke"/>`;
+    if(E.has("zmin"))s+=`<rect x="0" y="${h}" width="${w}" height="${sk}" fill="var(--grid)" stroke="currentColor" stroke-dasharray="4 3" stroke-width=".8" vector-effect="non-scaling-stroke"/>`}
+  if(sk&&it.kind==="sheet"&&it.rep.rim){const px=it.rep.bbox[0],pz=it.rep.bbox[2];for(const e of it.rep.rim){const q=[e.a,e.b,[e.b[0]-e.n[0]*sk,e.b[1]-e.n[1]*sk],[e.a[0]-e.n[0]*sk,e.a[1]-e.n[1]*sk]].map(v=>[v[0]-px,v[1]-pz]);s+=`<polygon points="${pts(q,x=>x,Z)}" fill="var(--grid)" stroke="var(--grid)" stroke-width=".6" vector-effect="non-scaling-stroke"/><polyline points="${pts([q[3],q[2]],x=>x,Z)}" fill="none" stroke="currentColor" stroke-dasharray="4 3" stroke-width=".8" vector-effect="non-scaling-stroke"/>`}}
+  s+=`<polygon points="${pts(shape,x=>x,Z)}" fill="${L.mat.color}" fill-opacity=".5" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`;
+  for(const r of adds)s+=`<rect x="${r[0]}" y="${Z(r[3])}" width="${r[1]-r[0]}" height="${r[3]-r[2]}" fill="${L.mat.color}" fill-opacity=".5" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`;
+  for(const r of cuts)s+=`<rect x="${r[0]}" y="${Z(r[3])}" width="${r[1]-r[0]}" height="${r[3]-r[2]}" fill="var(--sheet)" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`;
+  holes.forEach((q,i)=>{const r=Math.max(R.cfg.bolts.dia/2,fs*.2);s+=`<circle cx="${q[0]}" cy="${Z(q[1])}" r="${r}" fill="var(--sheet)" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${q[0]+r*1.4}" y="${Z(q[1])-r*1.4}" font-size="${fs*.8}" fill="currentColor">H${i+1}</text>`});
+  const dim=v=>unit==="in"?(v/25.4).toFixed(3)+'"':v.toFixed(1);
+  s+=`<line x1="0" x2="${w}" y1="${-m*.5-sk*0}" y2="${-m*.5}" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/><text x="${w/2}" y="${-m*.5-fs*.5}" font-size="${fs*1.2}" text-anchor="middle" fill="currentColor">${dim(w)}</text>`;
+  s+=`<line y1="0" y2="${h}" x1="${w+m*.5}" x2="${w+m*.5}" stroke="currentColor" stroke-width=".8" vector-effect="non-scaling-stroke"/><text transform="translate(${w+m*.5+fs*1.4} ${h/2}) rotate(90)" font-size="${fs*1.2}" text-anchor="middle" fill="currentColor">${dim(h)}</text>`;
+  return s+"</svg>";
+}
+
+/* ---------------------------------------------------------------- UI */
+const $=id=>document.getElementById(id);
+const IC={up:'<path d="M4 10l4-4 4 4"/>',dn:'<path d="M4 6l4 4 4-4"/>',x:'<path d="M4 4l8 8M12 4l-8 8"/>'};
+const ic=n=>`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${IC[n]}</svg>`;
+function saveFile(filename,data){
+  window.claude?.use("downloads").then(d=>{ if(!d){toast("Downloads are not available in this view");return}
+    d.save({filename,data}).catch(e=>{if(e&&e.code!=="declined")toast("Could not save: "+(e.message||e.code))}) });
+}
+function toast(msg){const t=$("status");const n=document.createElement("div");n.className="warn";n.textContent=msg;t.prepend(n);setTimeout(()=>n.remove(),5000)}
+const kindOf=id=>((cfg.materials&&cfg.materials[id])||LIB[id]||{}).kind;
+const matOf=id=>(cfg.materials&&cfg.materials[id])||LIB[id]||{name:"?",color:"#ccc",max:[2400,1200],density:700};
+function readNum(v){const n=parseFloat(v);return isFinite(n)?n*U():0}
+
+/* ---- thickness lists, sliders ---- */
+const TH_SHEET=[0.5,1,1.3,1.5,2,3,4,5,6,9,12,15,18,19.05,25,38.1,50];
+const TH_TUBE=[20,25,30,40,50,60,80,100];
+const TH_RIB=[19.05,38.1,50,76.2,100,113,150];
+const TUBE_T=[1,1.5,2,2.5,3,4,5];
+function optList(vals,cur){const set=[...vals];if(cur!=null&&cur!=="fill"&&!set.some(v=>Math.abs(v-cur)<1e-6))return null;return set}
+function thickCell(l){
+  const t=l.type||"sheet";const lab=t==="tube"?"Tube height":t==="sides"?"Sheet thickness":"Thickness";
+  const vals=t==="tube"?TH_TUBE:t==="ribs"?TH_RIB:TH_SHEET;const fill=(t==="ribs"||t==="sheet")?`<option value="fill" ${l.thickness==="fill"?"selected":""}>Fill remaining</option>`:"";
+  const cur=l.thickness==="fill"?"fill":+l.thickness;
+  const o=cur==="fill"?vals:optList(vals,cur);const isCustom=o===null;
+  return `<label>${lab}<select data-f="thickness" data-mm="1">${(o||vals).map(v=>`<option value="${v}" ${(!isCustom&&cur!=="fill"&&Math.abs(v-cur)<1e-6)?"selected":""}>${dsp(v)} ${unit}</option>`).join("")}${fill}<option value="custom" ${isCustom?"selected":""}>Custom</option></select>${isCustom?`<input type="number" step="any" data-f="thickness" value="${dsp(cur)}" style="margin-top:4px">`:""}</label>`;
+}
+const RANGES={"c-length":[500,12000,10],"c-width":[300,4000,10],"k-w":[20,300,5],"k-l":[5,60,1],"k-clear":[0,3,0.1],"k-pitch":[200,2000,50],
+ "b-dia":[3,30,0.5],"b-offset":[20,200,5],"b-pitch":[100,1500,25],"b-minEdge":[10,120,5],"b-cbDia":[10,50,1],"b-cbDepth":[2,30,1],"b-gx":[100,2000,25],"b-gz":[100,2000,25],"b-gox":[-1000,1000,10],"b-goz":[-1000,1000,10],
+ gap:[0,10,0.5],stagger_x:[0,1500,5],stagger_z:[0,1500,5],bend_r:[0,20,0.5],skirt:[0,200,1],flange:[0,100,1],rib_width:[10,100,1],tube_w:[20,100,5],tube_t:[1,6,.5],max_spacing:[0,1500,10],height:[10,600,1],trim_leg:[0,60,1],trim_t:[.5,5,.5],m0:[100,6000,10],m1:[100,3000,10],thickness:[0.5,200,0.5],density:[100,9000,50],
+ thick:[0.5,60,0.5],tubeSpace:[100,1500,10],lip:[10,200,1],ribW:[10,100,1],trimLeg:[0,60,1]};
+function addSliders(root){
+  root=root||$("left");
+  root.querySelectorAll(".sl").forEach(e=>e.remove());
+  root.querySelectorAll("input[type=number]").forEach(n=>{
+    const r=RANGES[n.id]||RANGES[n.dataset.f];if(!r)return;
+    const noconv=n.dataset.f==="density";const conv=v=>(unit==="in"&&!noconv)?+(v/25.4).toFixed(3):v;
+    const sl=document.createElement("input");sl.type="range";sl.className="sl";sl.min=conv(r[0]);sl.max=conv(r[1]);sl.step=(unit==="in"&&!noconv)?Math.max(.001,+(r[2]/25.4).toFixed(3)):r[2];sl.value=n.value;
+    sl.setAttribute("aria-label",(n.closest("label")?.firstChild?.textContent||"value")+" slider");
+    let pend=false;
+    sl.addEventListener("input",()=>{n.value=sl.value;if(!pend){pend=true;requestAnimationFrame(()=>{pend=false;n.dispatchEvent(new Event("change",{bubbles:true}))})}});
+    n.oninput=()=>{sl.value=n.value};
+    n.insertAdjacentElement("afterend",sl);
+  });
+}
+
+/* ---- wizard: choices become layers ---- */
+function crossSVG(layers,H,matOfId){
+  const Wd=96,Hh=52,pad=6,w=Wd-2*pad,x0=pad;
+  const stack=layers.filter(l=>l.type!=="sides");
+  const fixed=stack.reduce((s,l)=>s+(l.thickness==="fill"?0:+l.thickness),0),nf=stack.filter(l=>l.thickness==="fill").length;
+  const tot=Math.max(H||fixed,1),sc=(Hh-2*pad)/tot,col=l=>(matOfId(l.material)||{}).color||"#ccc";
+  const st='stroke="var(--ink2)" stroke-width=".6"';
+  let y=Hh-pad,s=`<svg viewBox="0 0 ${Wd} ${Hh}" aria-hidden="true">`;
+  for(const l of stack){
+    const t=l.thickness==="fill"?(tot-fixed)/Math.max(nf,1):+l.thickness,h=Math.max(t*sc,1.4),yt=y-h;
+    if(l.type==="tube"){const n=4,bw=w/n;for(let i=0;i<n;i++){const wt=Math.min(1.4,bw*.25,h*.3);s+=`<rect x="${x0+i*bw+1}" y="${yt}" width="${bw-2}" height="${h}" fill="${col(l)}" ${st}/><rect x="${x0+i*bw+1+wt}" y="${yt+wt}" width="${Math.max(bw-2-2*wt,.5)}" height="${Math.max(h-2*wt,.5)}" fill="var(--panel)"/>`}}
+    else if(l.type==="ribs"){const n=5,bw=w/n,rw=bw*.4;for(let i=0;i<n;i++)s+=`<rect x="${x0+i*bw+(bw-rw)/2}" y="${yt}" width="${rw}" height="${h}" fill="${col(l)}" ${st}/>`}
+    else{s+=`<rect x="${x0}" y="${yt}" width="${w}" height="${h}" fill="${col(l)}" ${st}/>`;
+      if(l.skirt){const sk=Math.min(l.skirt*sc,Hh-2*pad),th=Math.max(h,1.4),fl=Math.min((+l.flange||0)*sc,8);
+        for(const [xs,dir] of [[x0-th,1],[x0+w,-1]]){s+=`<rect x="${xs}" y="${Hh-pad-sk}" width="${th}" height="${sk}" fill="${col(l)}" ${st}/>`;
+          if(fl>0)s+=`<rect x="${dir>0?xs:xs-fl}" y="${Hh-pad-sk}" width="${fl+th}" height="${th}" fill="${col(l)}" ${st}/>`}}}
+    y=yt;
+  }
+  const sd=layers.find(l=>l.type==="sides");
+  if(sd){const th=Math.max(+sd.thickness*sc,1.4),hh=Math.min((+sd.height||tot)*sc,Hh-2*pad);for(const xs of [x0-th-1,x0+w+1])s+=`<rect x="${xs}" y="${Hh-pad-hh}" width="${th}" height="${hh}" fill="${col(sd)}" ${st}/>`}
+  return s+"</svg>";
+}
+function renderAdv(){
+    $("mats").innerHTML=Object.entries(cfg.materials).map(([id,m])=>`<div class="layer" data-mat="${id}">
+    <div class="hd"><input type="text" data-f="name" value="${esc(m.name)}" aria-label="Material name"><button class="mini icon" data-del="${id}" title="Remove material" aria-label="Remove ${esc(m.name)}">${ic("x")}</button></div>
+    <div class="grid3">
+      <label>Kind<select data-f="kind">${["wood","metal","plastic","other"].map(k=>`<option value="${k}" ${(m.kind||"other")===k?"selected":""}>${k[0].toUpperCase()+k.slice(1)}</option>`).join("")}</select></label>
+      <label>Colour<input type="color" data-f="color" value="${m.color}"></label>
+      <label>Density kg/m3<input type="number" step="any" data-f="density" value="${m.density||700}"></label>
+      <label>Max sheet long<input type="number" step="any" data-f="m0" value="${dsp(m.max[0])}"></label>
+      <label>Max sheet short<input type="number" step="any" data-f="m1" value="${dsp(m.max[1])}"></label>
+    </div></div>`).join("");
+  // layers
+  $("layers").innerHTML=cfg.layers.map((l,i)=>{
+    const matOpts=["wood","metal","plastic","other"].map(k=>{const es=Object.entries(cfg.materials).filter(([id,m])=>(m.kind||(id==="alu"?"metal":"other"))===k||(k==="other"&&!["wood","metal","plastic"].includes(m.kind||"other")&&!(id==="alu")));return es.length?`<optgroup label="${k[0].toUpperCase()+k.slice(1)}">${es.map(([id,m])=>`<option value="${id}" ${id===l.material?"selected":""}>${esc(m.name)}</option>`).join("")}</optgroup>`:""}).join("");
+    const isS=(l.type||"sheet")==="sheet";
+    return `<div class="layer" data-i="${i}">
+     <div class="hd"><strong>${esc(l.code||"L"+(i+1))}</strong><input type="text" data-f="name" value="${esc(l.name)}" aria-label="Layer name">
+      <button class="mini icon" data-up="${i}" title="Move up" aria-label="Move up">${ic("up")}</button><button class="mini icon" data-dn="${i}" title="Move down" aria-label="Move down">${ic("dn")}</button><button class="mini icon" data-rm="${i}" title="Remove layer" aria-label="Remove layer">${ic("x")}</button></div>
+     <div class="grid3">
+      <label>Type<select data-f="type"><option value="sheet" ${isS?"selected":""}>Sheet panels</option><option value="ribs" ${l.type==="ribs"?"selected":""}>Rib frame (wood)</option><option value="tube" ${l.type==="tube"?"selected":""}>Tube frame (metal)</option><option value="sides" ${l.type==="sides"?"selected":""}>Side sheets</option></select></label>
+      <label>Material<select data-f="material">${matOpts}</select></label>
+      ${thickCell(l)}
+      <label>Code<input type="text" data-f="code" value="${esc(l.code||"")}"></label>
+      ${isS?`<label>Panel direction<select data-f="orient"><option value="auto" ${(!l.orient||l.orient==="auto")?"selected":""}>Auto</option><option value="long-x" ${l.orient==="long-x"?"selected":""}>Long side on X</option><option value="long-z" ${l.orient==="long-z"?"selected":""}>Long side on Z</option></select></label>
+      <label>Gap between sheets<input type="number" step="any" data-f="gap" value="${dsp(l.gap||0)}"></label>
+      <label>Seam shift X<input type="number" step="any" data-f="stagger_x" value="${dsp(l.stagger_x||0)}"></label>
+      <label>Seam shift Z<input type="number" step="any" data-f="stagger_z" value="${dsp(l.stagger_z||0)}"></label>
+      <label>Skirt (metal)<input type="number" step="any" data-f="skirt" value="${dsp(l.skirt||0)}"></label>
+      <label>Flange<input type="number" step="any" data-f="flange" value="${dsp(l.flange||0)}"></label>
+      <label>Bend radius (0 = auto)<input type="number" step="any" data-f="bend_r" value="${dsp(l.bend_r||0)}"></label>
+      <label class="chk"><input type="checkbox" data-f="keys" ${l.keys?"checked":""}>Key locks</label>
+      <label class="chk"><input type="checkbox" data-f="holes" ${l.holes!==false?"checked":""}>Bolt holes</label>
+      <label>Counterbore<select data-f="cbore"><option value="">None</option><option value="top" ${l.cbore==="top"?"selected":""}>Top face</option><option value="bottom" ${l.cbore==="bottom"?"selected":""}>Bottom face</option></select></label>`
+      :l.type==="tube"?`<label>Tube width<select data-f="tube_w" data-mm="1">${(optList(TH_TUBE,l.tube_w||40)||TH_TUBE).map(v=>`<option value="${v}" ${v===(l.tube_w||40)?"selected":""}>${dsp(v)} x ${dsp(v)} ${unit}</option>`).join("")}${optList(TH_TUBE,l.tube_w||40)===null?`<option value="${l.tube_w}" selected>${dsp(l.tube_w)} ${unit}</option>`:""}</select></label>
+      <label>Tube wall<select data-f="tube_t" data-mm="1">${(optList(TUBE_T,l.tube_t||2)||[...TUBE_T,l.tube_t]).map(v=>`<option value="${v}" ${v===(l.tube_t||2)?"selected":""}>${dsp(v)} ${unit}</option>`).join("")}</select></label>
+      <label>Max tube spacing<input type="number" step="any" data-f="max_spacing" value="${dsp(l.max_spacing||0)}"></label>
+      <label class="chk"><input type="checkbox" data-f="perimeter" ${l.perimeter!==false?"checked":""}>Perimeter tubes</label>`
+      :l.type==="sides"?`<label>Wall height<input type="number" step="any" data-f="height" value="${dsp(l.height||cfg.height)}"></label>
+      <label>Top flange (inward)<input type="number" step="any" data-f="flange" value="${dsp(l.flange||0)}"></label>
+      <label>Gap between sheets<input type="number" step="any" data-f="gap" value="${dsp(l.gap||0)}"></label>
+      <label>Edge trim leg (0 = none)<input type="number" step="any" data-f="trim_leg" value="${dsp(l.trim_leg||0)}"></label>
+      <label>Trim thickness<input type="number" step="any" data-f="trim_t" value="${dsp(l.trim_t||1.5)}"></label>`
+      :`<label>Rib width<input type="number" step="any" data-f="rib_width" value="${dsp(l.rib_width||38.1)}"></label>
+      <label class="chk"><input type="checkbox" data-f="perimeter" ${l.perimeter!==false?"checked":""}>Perimeter ribs</label>`}
+     </div></div>`}).join("");
+  addSliders($("adv-body"));
+}
+/* ---- wizard: choices become layers ---- */
+function applyWiz(){
+  const W=cfg.wiz;if(!W||!W.system||!SYSTEMS[W.system])return;
+  const sys=SYSTEMS[W.system];const out=sys.make(W);
+  cfg.layers=out.layers;
+  const stackH=out.layers.filter(l=>l.type!=="sides").reduce((s,l)=>s+(+l.thickness||0),0);
+  const lipH=Math.max(0,...out.layers.map(l=>+l.skirt||0));
+  cfg.height=out.height!=null?out.height:stackH;
+  const used=new Set(out.layers.map(l=>l.material));
+  CAT_ROLES[W.cat].forEach(r=>used.add(W[r]));sys.needs(W.cat).forEach(r=>used.add(W[r]));
+  for(const id of used)if(!cfg.materials[id]&&LIB[id])cfg.materials[id]=clone(LIB[id]);
+  for(const id of Object.keys(cfg.materials))if(!used.has(id))delete cfg.materials[id];
+  W.custom=false;
+}
+let chosen=false;
+function selectType(id){
+  const T=typeOf(id),W=cfg.wiz;const prevType=W.type;W.type=id;
+  if(SYSTEMS[T.system].rectOnly&&cfg.outline){cfg.outline=null;cfg.holes_in_outline=[];cfg.cut_lines={x:[],z:[]};cfg.tube_lines={x:[],z:[]};setTimeout(()=>toast("Side sheets need a rectangle, so the custom shape was removed."),50)}W.cat=T.cat;W.system=T.system;W.frame="";
+  const sys=SYSTEMS[T.system];
+  W.p=Object.assign(newWiz().p);
+  W.p.skinT=T.cat==="other"?3:T.cat==="wood_metal"?1.5:2;
+  if(T.mats)Object.assign(W,T.mats);else Object.assign(W,{metal:"ss304",wood:"ply",other:"dibond"});
+  if(sys.defaults)Object.assign(W.p,sys.defaults(W));
+  const bolted=BOLTED.includes(T.system);
+  W.keys=bolted||(T.system==="tube_flat"&&T.cat==="wood_metal");
+  cfg.bolts.enabled=bolted;
+  W.fix=T.fix?Object.assign({},T.fix):{type:"none",dia:0,pitch:150};
+  if(!cfg.outline){const pv=typeOf(prevType);if(T.size){cfg.length=T.size[0];cfg.width=T.size[1]}else if(pv&&pv.size&&cfg.length===pv.size[0]&&cfg.width===pv.size[1]){cfg.length=4000;cfg.width=1500}}
+  cfg.name=T.label;if(!cfg.model)cfg.model="";
+  for(const k of Object.keys(cfg.materials))delete cfg.materials[k];
+  applyWiz();built=null;
+  showEditor(true);renderLeft();recalc();
+}
+function showEditor(on){
+  chosen=on;$("gallery").hidden=on;$("editor").hidden=!on;$("b-change").hidden=!on;
+  if(on){tab="section"}
+}
+
+/* ---- gallery ---- */
+function renderGallery(){
+  $("gallery").innerHTML=`<div class="ghead"><h2>Choose a canopy type</h2><p class="note">Each one is a real build-up. Pick the closest, then change the size, materials and dimensions.</p></div>`+
+  GROUPS.map(([g,gl])=>`<section class="gsec"><h3 class="stephead">${gl}</h3><div class="types">`+TYPES.filter(t=>t.group===g).map(t=>{
+    const W=Object.assign(newWiz(),{cat:t.cat,system:t.system},t.mats||{});W.p=newWiz().p;W.p.skinT=t.cat==="other"?3:t.cat==="wood_metal"?1.5:2;
+    const sys=SYSTEMS[t.system];if(sys.defaults)Object.assign(W.p,sys.defaults(W));
+    let svg="";try{const o=sys.make(W);const lipH=Math.max(0,...o.layers.map(l=>+l.skirt||0));const h=o.height!=null?o.height:Math.max(o.layers.filter(l=>l.type!=="sides").reduce((a,l)=>a+(+l.thickness||0),0),lipH);svg=crossSVG(o.layers,h,id=>LIB[id])}catch(e){}
+    return `<button class="tcard" data-type="${t.id}"><span class="tx">${svg}</span><span class="tt">${esc(t.label)}</span><span class="td">${esc(t.desc)}</span></button>`}).join("")+`</div></section>`).join("");
+}
+
+/* ---- left column ---- */
+const customFor={};
+const chipsHTML=m=>`<span class="sw" style="background:${m.color}"></span><span class="chip">Max sheet ${fmtsz(Math.max(...m.max),Math.min(...m.max))}${unit==="mm"?" mm":""}</span><span class="chip">${Math.round(m.density)} kg/m³</span>`;
+function matBlock(role,label,opts){
+  opts=opts||{};const W=cfg.wiz,id=opts.id!=null?opts.id:W[role];const rid=opts.id!=null?(W.frame||W.metal):id;const m=matOf(rid);
+  const list=Object.entries(LIB).filter(([k,v])=>v.kind===ROLE_KIND[role]).map(([k,v])=>`<option value="${k}" ${k===id?"selected":""}>${esc(v.name)}</option>`).join("");
+  return `<div class="matblock" data-mid="${rid}"><label>${label}<select data-role="${opts.sel||role}">${opts.same?`<option value="" ${id===""?"selected":""}>Same as sheet</option>`:""}${list}</select></label>
+   <div class="chips">${chipsHTML(m)}</div>
+   <details class="sub"><summary>Edit sheet size and properties</summary><div class="grid3" style="margin-top:8px">
+    <label>Max sheet, long side<input type="number" step="any" data-f="m0" value="${dsp(m.max[0])}"></label>
+    <label>Max sheet, short side<input type="number" step="any" data-f="m1" value="${dsp(m.max[1])}"></label>
+    <label>Density, kg/m³<input type="number" step="any" data-f="density" value="${m.density}"></label>
+    <label>Colour<input type="color" data-f="color" value="${m.color}"></label></div></details></div>`;
+}
+function paramField(sp,W){
+  const v=W.p[sp.k];
+  if(sp.vals){
+    const inList=sp.vals.some(x=>Math.abs(x-v)<1e-6),custom=!inList||customFor[sp.k],f=sp.fmt||(sp.int?(x=>String(x)):(x=>dsp(x)+" "+unit));
+    return `<label>${sp.label}<select data-p="${sp.k}">${sp.vals.map(x=>`<option value="${x}" ${!custom&&Math.abs(x-v)<1e-6?"selected":""}>${f(x)}</option>`).join("")}${(sp.int||sp.mult)?"":`<option value="custom" ${custom?"selected":""}>Custom</option>`}</select>${custom&&!sp.int&&!sp.mult?`<input type="number" step="any" data-p="${sp.k}" data-f="thick" value="${dsp(v)}" style="margin-top:4px">`:""}</label>`;
+  }
+  return `<label>${sp.label}<input type="number" step="any" data-p="${sp.k}" data-f="${sp.k}" value="${dsp(v)}"></label>`;
+}
+function roleLabels(W){
+  const T=typeOf(W.type)||{};const sys=SYSTEMS[W.system];const tube=["tube_flat","tube_lip","tube_sides","metal_core_wood"].includes(W.system);
+  const L={};
+  L.metal=tube&&W.cat==="metal"?"Sheet metal":W.system==="wood_core_skin"?"Skin metal":W.system==="metal_core_wood"||W.system==="metal_sheet_wood"?"Core metal":"Metal";
+  L.wood=W.system==="tube_flat"?"Wood bottom plate":W.system==="ply_stack"||W.system==="ply_ribs"?"Plywood":W.system==="metal_core_wood"||W.system==="metal_sheet_wood"?"Wood skin":"Plywood";
+  L.other=W.system==="ply_face"?"Face sheet":"Sheet";
+  return L;
+}
+function renderMats(){
+  const W=cfg.wiz,sys=SYSTEMS[W.system];if(!sys)return;
+  const lb=roleLabels(W);const roles=sys.needs(W.cat);
+  let h=roles.map(r=>matBlock(r,lb[r])).join("");
+  const tube=["tube_flat","tube_lip","tube_sides","metal_core_wood"].includes(W.system);
+  if(tube&&W.cat==="metal")h+=matBlock("metal","Frame tube metal",{id:W.frame||"",sel:"frame",same:true});
+  $("mat-pick").innerHTML=h;addSliders($("mat-pick"));
+}
+function renderParams(){
+  const W=cfg.wiz,sys=SYSTEMS[W.system];if(!sys){$("sys-params").innerHTML="";return}
+  const ps=sys.params(W);const main=ps.slice(0,4),more=ps.slice(4);
+  $("sys-params").innerHTML=(W.custom?`<div class="warn">Layers were edited by hand. <button class="mini" id="b-rebuild">Rebuild from this type</button></div>`:"")+
+   `<div class="grid3">${main.map(sp=>paramField(sp,W)).join("")}</div>`+
+   (more.length?`<details class="sub"><summary>More dimensions</summary><div class="grid3" style="margin-top:12px">${more.map(sp=>paramField(sp,W)).join("")}</div></details>`:"");
+  addSliders($("sys-params"));
+}
+function renderFix(){
+  const W=cfg.wiz,T=typeOf(W.type)||{};const f=W.fix||{type:"none",dia:0,pitch:150};
+  const frame=T.fix!=null&&["tube_flat","tube_lip","tube_sides","metal_core_wood"].includes(W.system);
+  const wood=cfg.layers.some(l=>l.type==="sheet"&&kindOf(l.material)==="wood");
+  const bolted=BOLTED.includes(W.system);
+  let h="";
+  if(frame){
+    const opts=(W.cat==="wood_metal"&&(W.system==="tube_flat"||W.system==="metal_core_wood"))?["screw","wscrew","rivet","weld","none"]:["rivet","screw","weld","none"];
+    const ft=FIXT[f.type]||FIXT.none;
+    h+=`<div class="grid3"><label>Frame fixing<select id="f-type">${opts.map(o=>`<option value="${o}" ${f.type===o?"selected":""}>${FIXT[o].label}</option>`).join("")}</select></label>
+      ${ft.dias[0]?`<label>Size<select id="f-dia">${ft.dias.map(d=>`<option value="${d}" ${Math.abs(d-f.dia)<1e-6?"selected":""}>Ø${d} mm</option>`).join("")}</select></label>`:`<span></span>`}
+      ${f.type!=="none"?`<label>Pitch, c/c<input type="number" step="any" id="f-pitch" data-f="fixpitch" value="${dsp(f.pitch)}"></label>`:""}</div><p class="note" id="f-note" style="margin-top:8px"></p>`;
+  }
+  if(bolted)h+=`<div class="grid3" style="margin-top:${h?12:0}px"><label class="chk"><input type="checkbox" id="b-enabled">Through bolts</label>
+    <label>Bolt layout<select id="b-mode"><option value="seam">Beside seams</option><option value="grid">Regular grid</option><option value="none">None (manual only)</option></select></label></div>`;
+  if(wood)h+=`<div class="grid3" style="margin-top:${h?12:0}px"><label class="chk"><input type="checkbox" id="k-on">Key locks between panels</label></div><p class="note" id="k-note"></p>`;
+  if(!h)h=`<p class="note">This build needs no fixings. Panels are cut to fit the sheet size.</p>`;
+  $("fix-body").innerHTML=h;
+  addSliders($("fix-body"));
+}
+function summaries(){
+  const W=cfg.wiz,T=typeOf(W.type)||{};
+  $("sum-type").textContent=T.label||"";
+  $("sum-size").textContent=fmtsz(cfg.length,cfg.width)+(unit==="mm"?" mm":"")+(cfg.outline?" · custom":"");
+  const sys=SYSTEMS[W.system];
+  $("sum-mat").textContent=sys?sys.needs(W.cat).map(r=>matOf(W[r]).name).join(" + "):"";
+  const f=W.fix||{};$("sum-fix").textContent=f.type&&f.type!=="none"&&(typeOf(W.type)||{}).fix?FIXT[f.type].label+(f.dia?" Ø"+f.dia:""):(cfg.bolts.enabled!==false&&BOLTED.includes(W.system)?"Through bolts":"None");
+}
+function renderFields(){
+  const W=cfg.wiz;
+  $("c-name").value=cfg.name;$("c-project").value=cfg.project||"";$("c-model").value=cfg.model||"";
+  const bb=built?built.bbox:null;
+  $("c-length").value=dsp(bb?bb[1]-bb[0]:cfg.length);$("c-width").value=dsp(bb?bb[3]-bb[2]:cfg.width);
+  const custom=!!cfg.outline;$("c-length").disabled=$("c-width").disabled=custom;$("b-rect").hidden=!custom;
+  $("shape-note").textContent=custom?`Custom outline, ${cfg.outline.length} points, ${(cfg.holes_in_outline||[]).length} holes`:"";
+  for(const [k,id] of [["w","k-w"],["l","k-l"],["clear","k-clear"],["pitch","k-pitch"]])$(id).value=dsp(cfg.keys[k]);
+  const ko=$("k-on");if(ko){const hasWood=cfg.layers.some(l=>l.type==="sheet"&&kindOf(l.material)==="wood");ko.checked=cfg.layers.some(l=>l.type==="sheet"&&kindOf(l.material)==="wood"&&l.keys);}
+  const be=$("b-enabled");if(be){be.checked=cfg.bolts.enabled!==false;$("b-mode").value=cfg.bolts.mode||"seam"}
+  for(const [k,id] of [["grid_x","b-gx"],["grid_z","b-gz"],["grid_ox","b-gox"],["grid_oz","b-goz"]])$(id).value=dsp(cfg.bolts[k]||0);
+  document.querySelectorAll(".gridonly").forEach(e=>e.style.display=(cfg.bolts.mode==="grid")?"":"none");
+  for(const [k,id] of [["dia","b-dia"],["offset","b-offset"],["pitch","b-pitch"],["min_edge","b-minEdge"],["cbore_dia","b-cbDia"],["cbore_depth","b-cbDepth"]])$(id).value=dsp(cfg.bolts[k]);
+  document.querySelectorAll(".unitlbl").forEach(e=>e.textContent=unit);
+}
+
+
+function renderLeft(){
+  renderMats();renderParams();renderFix();renderFields();renderAdv();
+  addSliders($("s2body"));addSliders($("s5body"));summaries();fixNote();
+}
+function renderForm(){renderLeft()}
+function markCustom(){if(!cfg.wiz.custom){cfg.wiz.custom=true;renderParams();summaries()}}
+function fixNote(){
+  const n=$("f-note");if(!n||!built)return;const W=cfg.wiz,f=W.fix;
+  const msg=fixCheck(built);n.textContent=msg||"";
+}
+function wire(){
+  const W=()=>cfg.wiz;
+  $("gallery").addEventListener("click",e=>{const b=e.target.closest("[data-type]");if(b)selectType(b.dataset.type)});
+  $("b-change").onclick=()=>{showEditor(false);renderGallery()};
+  const matChange=e=>{
+    const t=e.target;
+    if(t.dataset.role){const r=t.dataset.role;W()[r]=t.value;applyWiz();renderLeft();recalc();return}
+    const blk=t.closest("[data-mid]");if(!blk||!t.dataset.f)return;const m=cfg.materials[blk.dataset.mid];if(!m)return;const f=t.dataset.f;
+    if(f==="m0")m.max[0]=readNum(t.value);else if(f==="m1")m.max[1]=readNum(t.value);else if(f==="density")m.density=Math.max(1,parseFloat(t.value)||700);else if(f==="color")m.color=t.value;
+    const ch=blk.querySelector(".chips");if(ch)ch.innerHTML=chipsHTML(m);
+    recalc();
+  };
+  $("mat-pick").addEventListener("change",matChange);
+  $("sys-params").addEventListener("change",e=>{
+    const t=e.target;
+    const k=t.dataset.p;if(!k)return;
+    const sys=SYSTEMS[W().system];const spec=sys.params(W()).find(s=>s.k===k)||{};
+    if(t.tagName==="SELECT"){
+      if(t.value==="custom"){customFor[k]=true;renderParams();return}
+      customFor[k]=false;W().p[k]=spec.int?parseInt(t.value,10):parseFloat(t.value);
+      applyWiz();renderParams();
+    }else{W().p[k]=readNum(t.value);applyWiz()}
+    renderFields();summaries();renderAdv();recalc();
+  });
+  $("sys-params").addEventListener("click",e=>{if(e.target.closest("#b-rebuild")){applyWiz();renderLeft();recalc()}});
+  $("fix-body").addEventListener("change",e=>{
+    const t=e.target,f=W().fix;
+    if(t.id==="f-type"){f.type=t.value;f.dia=(FIXT[t.value].dias[0]===0?0:(t.value==="rivet"?4.8:t.value==="wscrew"?5:4.8));f.pitch=t.value==="weld"?100:(t.value==="screw"||t.value==="wscrew")?200:150;renderFix();summaries();recalc();return}
+    if(t.id==="f-dia"){f.dia=parseFloat(t.value);summaries();recalc();return}
+    if(t.id==="f-pitch"){f.pitch=Math.max(10,readNum(t.value));summaries();recalc();return}
+    if(t.id==="k-on"){const on=t.checked;if(W().custom)cfg.layers.forEach(l=>{if(l.type==="sheet"&&kindOf(l.material)==="wood")l.keys=on});else{W().keys=on;applyWiz()}summaries();renderAdv();recalc();return}
+    if(t.id==="b-enabled"){cfg.bolts.enabled=t.checked;summaries();recalc();return}
+    if(t.id==="b-mode"){cfg.bolts.mode=t.value;renderFields();recalc();return}
+  });
+  [["c-name","name"],["c-project","project"],["c-model","model"]].forEach(([id,k])=>$(id).addEventListener("change",e=>{cfg[k]=e.target.value;recalc()}));
+  $("c-length").addEventListener("change",e=>{cfg.length=readNum(e.target.value);summaries();recalc()});
+  $("c-width").addEventListener("change",e=>{cfg.width=readNum(e.target.value);summaries();recalc()});
+  [["k-w","keys","w"],["k-l","keys","l"],["k-clear","keys","clear"],["k-pitch","keys","pitch"],["b-dia","bolts","dia"],["b-offset","bolts","offset"],["b-pitch","bolts","pitch"],["b-minEdge","bolts","min_edge"],["b-cbDia","bolts","cbore_dia"],["b-cbDepth","bolts","cbore_depth"]]
+   .forEach(([id,o,k])=>$(id).addEventListener("change",e=>{cfg[o][k]=readNum(e.target.value);recalc()}));
+  [["b-gx","grid_x"],["b-gz","grid_z"],["b-gox","grid_ox"],["b-goz","grid_oz"]].forEach(([id,k])=>$(id).addEventListener("change",e=>{cfg.bolts[k]=readNum(e.target.value);recalc()}));
+  $("b-edit").onclick=()=>{editHoles=!editHoles;$("b-edit").setAttribute("aria-pressed",editHoles);$("b-hint").textContent=editHoles?"Click a hole to remove it, or an empty spot to add one.":"";if(editHoles&&tab!=="plans"){tab="plans"}drawOut()};
+  $("b-reset").onclick=()=>{cfg.bolts.add=[];cfg.bolts.remove=[];recalc()};
+  /* advanced: materials and layers by hand */
+  $("mats").addEventListener("change",e=>{const row=e.target.closest("[data-mat]");if(!row)return;const m=cfg.materials[row.dataset.mat],f=e.target.dataset.f;
+    if(f==="name")m.name=e.target.value;else if(f==="color")m.color=e.target.value;else if(f==="kind"){m.kind=e.target.value;renderAdv()}else if(f==="density")m.density=Math.max(1,parseFloat(e.target.value)||700);else if(f==="m0")m.max[0]=readNum(e.target.value);else if(f==="m1")m.max[1]=readNum(e.target.value);
+    markCustom();recalc()});
+  $("mats").addEventListener("click",e=>{const d=e.target.closest("[data-del]");if(!d)return;const id=d.dataset.del;if(cfg.layers.some(l=>l.material===id)){toast("A layer still uses that material.");return}delete cfg.materials[id];renderAdv();markCustom();recalc()});
+  $("m-lib").innerHTML+=["metal","wood","plastic"].map(k=>`<optgroup label="${k[0].toUpperCase()+k.slice(1)}">${Object.entries(LIB).filter(([n,m])=>m.kind===k).map(([n,m])=>`<option value="${n}">${esc(m.name)}</option>`).join("")}</optgroup>`).join("");
+  $("m-lib").onchange=e=>{const id=e.target.value;if(!id)return;let idd=id,i=1;while(cfg.materials[idd]){i++;idd=id+i}
+    cfg.materials[idd]=clone(LIB[id]);e.target.value="";renderAdv();markCustom()};
+  $("m-add").onclick=e=>{e.preventDefault();let i=1;while(cfg.materials["mat"+i])i++;cfg.materials["mat"+i]={name:"New material",kind:"other",density:700,max:[2440,1220],color:"#8aa6c1"};renderAdv();markCustom()};
+  $("l-add").onclick=e=>{e.preventDefault();const m0=Object.keys(cfg.materials)[0];cfg.layers.push({name:"New layer",code:"L"+(cfg.layers.length+1),material:m0,type:"sheet",thickness:19.05,keys:true,holes:true});renderAdv();markCustom();recalc()};
+  $("layers").addEventListener("change",e=>{const row=e.target.closest("[data-i]");if(!row)return;const l=cfg.layers[+row.dataset.i],f=e.target.dataset.f;if(!f)return;
+    const t=e.target;
+    if(["keys","holes","perimeter"].includes(f))l[f]=t.checked;
+    else if(["name","code","material","type","cbore","orient"].includes(f))l[f]=t.value;
+    else if(t.tagName==="SELECT"&&t.dataset.mm){
+      if(t.value==="custom"){if(f==="thickness"&&l.thickness==="fill")l.thickness=19.05;renderAdv();return}
+      l[f]=(f==="thickness"&&t.value==="fill")?"fill":parseFloat(t.value);renderAdv();markCustom();recalc();return}
+    else if(f==="thickness")l.thickness=/^fill$/i.test(t.value.trim())?"fill":readNum(t.value);
+    else l[f]=readNum(t.value);
+    if(f==="type"||f==="material")renderAdv();markCustom();recalc()});
+  $("layers").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const g=a=>t.dataset[a];
+    if(g("rm")!==undefined){cfg.layers.splice(+g("rm"),1)}
+    else if(g("up")!==undefined&&+g("up")>0){const i=+g("up");[cfg.layers[i-1],cfg.layers[i]]=[cfg.layers[i],cfg.layers[i-1]]}
+    else if(g("dn")!==undefined&&+g("dn")<cfg.layers.length-1){const i=+g("dn");[cfg.layers[i+1],cfg.layers[i]]=[cfg.layers[i],cfg.layers[i+1]]}
+    else return;renderAdv();markCustom();recalc()});
+
+  /* header + files */
+  $("u-mm").onclick=()=>setUnit("mm");$("u-in").onclick=()=>setUnit("in");
+  $("b-json").onclick=()=>saveFile((cfg.model||cfg.name||"canopy").replace(/\s+/g,"_")+".json",JSON.stringify(exportCfg(),null,1));
+  $("b-load").onclick=()=>$("f-json").click();
+  $("f-json").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{const j=JSON.parse(await f.text());if(!Array.isArray(j.layers))throw 0;
+      const base=newCfg();cfg=Object.assign(base,j);
+      const nw=newWiz();cfg.wiz=j.wiz?Object.assign(nw,j.wiz,{p:Object.assign(nw.p,j.wiz.p||{})}):Object.assign(nw,{system:null,custom:true});
+      cfg.tube_lines=cfg.tube_lines||{x:[],z:[]};cfg.bolts=Object.assign(newCfg().bolts,cfg.bolts||{});cfg.keys=Object.assign(newCfg().keys,cfg.keys||{});
+      if(!cfg.materials||!Object.keys(cfg.materials).length)cfg.materials={ply:clone(LIB.ply),alu:clone(LIB.alu)};
+      normMats(cfg);built=null;showEditor(true);recalc();renderLeft()}
+    catch(err){toast("That file is not a canopy config.")}e.target.value=""};
+  $("b-dxf").onclick=()=>$("f-dxf").click();
+  $("b-rect").onclick=()=>{cfg.outline=null;cfg.holes_in_outline=[];cfg.cut_lines={x:[],z:[]};cfg.tube_lines={x:[],z:[]};recalc();renderLeft()};
+  $("f-dxf").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    if(/\.dwg$/i.test(f.name)){toast("DWG is a closed format. In CAD use Save as, choose DXF, then import the DXF.");e.target.value="";return}
+    try{const r=parseDXF(await f.text());cfg.outline=r.outline;cfg.holes_in_outline=r.holes;cfg.cut_lines=r.cut;cfg.tube_lines=r.tube;cfg.length=r.length;cfg.width=r.width;
+      const s=SYSTEMS[cfg.wiz.system];if(s&&s.rectOnly){selectType("metal_tray_lip")}else{recalc();renderLeft()}}
+    catch(err){toast(err.message||"Could not read that DXF.")}e.target.value=""};
+  $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.tab;drawOut()});
+}
+
+function setUnit(u){unit=u;$("u-mm").setAttribute("aria-pressed",u==="mm");$("u-in").setAttribute("aria-pressed",u==="in");renderLeft();if(!chosen)renderGallery();drawOut()}
+function exportCfg(){const c=JSON.parse(JSON.stringify(cfg));if(built){c.length=built.bbox[1]-built.bbox[0];c.width=built.bbox[3]-built.bbox[2]}return c}
+
+
+
+/* DXF reader: LWPOLYLINE / POLYLINE with bulges, CIRCLE, CUT_X / CUT_Z lines */
+function parseDXF(text){
+  const lines=text.split(/\r?\n/);const pairs=[];for(let i=0;i+1<lines.length;i+=2)pairs.push([parseInt(lines[i].trim(),10),lines[i+1].trim()]);
+  let units=1;const ents=[];let cur=null,inEnt=false,poly=null;
+  for(let i=0;i<pairs.length;i++){const [c,v]=pairs[i];
+    if(c===9&&v==="$INSUNITS"){const n=parseInt(pairs[i+1][1],10);units={1:25.4,2:304.8,4:1,5:10,6:1000}[n]||1}
+    if(c===2&&v==="ENTITIES")inEnt=true;if(c===0&&v==="ENDSEC")inEnt=false;
+    if(!inEnt)continue;
+    if(c===0){
+      if(v==="VERTEX"&&poly){cur={t:"VERTEX",x:0,y:0,b:0};poly.v.push(cur);continue}
+      if(v==="SEQEND"){poly=null;cur=null;continue}
+      cur={t:v,layer:"",v:[],x:0,y:0,r:0,x2:0,y2:0,closed:false,ratio:1,a0:null,a1:null,k:[],cp:[],fp:[],deg:3,fl:0};ents.push(cur);if(v==="POLYLINE")poly=cur;continue}
+    if(!cur)continue;
+    if(cur.t==="LWPOLYLINE"){if(c===8)cur.layer=v;else if(c===70)cur.closed=(parseInt(v,10)&1)===1;else if(c===10)cur.v.push({x:+v,y:0,b:0});else if(c===20)cur.v[cur.v.length-1].y=+v;else if(c===42)cur.v[cur.v.length-1].b=+v}
+    else if(cur.t==="POLYLINE"){if(c===8)cur.layer=v;else if(c===70)cur.closed=(parseInt(v,10)&1)===1}
+    else if(cur.t==="VERTEX"){if(c===10)cur.x=+v;else if(c===20)cur.y=+v;else if(c===42)cur.b=+v}
+    else if(cur.t==="CIRCLE"){if(c===8)cur.layer=v;else if(c===10)cur.x=+v;else if(c===20)cur.y=+v;else if(c===40)cur.r=+v}
+    else if(cur.t==="ELLIPSE"){if(c===8)cur.layer=v;else if(c===10)cur.x=+v;else if(c===20)cur.y=+v;else if(c===11)cur.x2=+v;else if(c===21)cur.y2=+v;else if(c===40)cur.ratio=+v;else if(c===41)cur.a0=+v;else if(c===42)cur.a1=+v}
+    else if(cur.t==="ARC"){if(c===8)cur.layer=v;else if(c===10)cur.x=+v;else if(c===20)cur.y=+v;else if(c===40)cur.r=+v;else if(c===50)cur.a0=+v;else if(c===51)cur.a1=+v}
+    else if(cur.t==="SPLINE"){if(c===8)cur.layer=v;else if(c===70)cur.fl=parseInt(v,10);else if(c===71)cur.deg=parseInt(v,10);else if(c===40)cur.k.push(+v);else if(c===10)cur.cp.push({x:+v,y:0});else if(c===20&&cur.cp.length)cur.cp[cur.cp.length-1].y=+v;else if(c===11)cur.fp.push({x:+v,y:0});else if(c===21&&cur.fp.length)cur.fp[cur.fp.length-1].y=+v}
+    else if(cur.t==="LINE"){if(c===8)cur.layer=v;else if(c===10)cur.x=+v;else if(c===20)cur.y=+v;else if(c===11)cur.x2=+v;else if(c===21)cur.y2=+v}
+  }
+  const flat=(vs,closed)=>{const out=[];const n=vs.length;for(let i=0;i<n;i++){const a=vs[i],b=vs[(i+1)%n];out.push([a.x*units,a.y*units]);if(a.b&&(closed||i<n-1)){const bu=a.b,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),th=4*Math.atan(bu),R=d/(2*Math.sin(th/2)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,h=R*Math.cos(th/2)*Math.sign(1),nx=-dy/d,ny=dx/d,cx=mx+nx*(R*Math.cos(th/2)),cy=my+ny*(R*Math.cos(th/2));
+        const a0=Math.atan2(a.y-cy,a.x-cx);const steps=Math.max(6,Math.ceil(Math.abs(th)/(Math.PI/36)));
+        for(let s=1;s<steps;s++){const ang=a0+th*s/steps;out.push([(cx+Math.abs(R)*Math.cos(ang))*units,(cy+Math.abs(R)*Math.sin(ang))*units])}}}return out};
+  const loops=[],open=[];const TAU=Math.PI*2;
+  const addC=(pts,closed,ent)=>{pts=pts.map(p=>[p[0]*units,p[1]*units]);if(pts.length>1&&Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<0.05){pts.pop();closed=true}
+    if(closed&&pts.length>2)loops.push({pts,ent});else if(pts.length>1)open.push(pts)};
+  const deBoor=(p,kn,cp,t)=>{const n=cp.length;let k=p;while(k<n-1&&t>=kn[k+1])k++;const d=[];for(let j=0;j<=p;j++)d.push({x:cp[j+k-p].x,y:cp[j+k-p].y});
+    for(let r=1;r<=p;r++)for(let j=p;j>=r;j--){const den=kn[j+1+k-r]-kn[j+k-p];const al=den?(t-kn[j+k-p])/den:0;d[j]={x:(1-al)*d[j-1].x+al*d[j].x,y:(1-al)*d[j-1].y+al*d[j].y}}return[d[p].x,d[p].y]};
+  const catmull=(P,closed)=>{const out=[],n=P.length;const g=i=>closed?P[(i+n)%n]:P[Math.max(0,Math.min(n-1,i))];const segs=closed?n:n-1;
+    for(let i=0;i<segs;i++){const p0=g(i-1),p1=g(i),p2=g(i+1),p3=g(i+2);for(let s=0;s<24;s++){const t=s/24,t2=t*t,t3=t2*t;out.push([0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)])}}
+    if(!closed){const l=P[n-1];out.push([l.x,l.y])}return out};
+  for(const e of ents){
+    if((e.t==="LWPOLYLINE"||e.t==="POLYLINE")&&e.v.length>1){const pts=flat(e.v,e.closed).map(p=>[p[0]/units,p[1]/units]);addC(pts,e.closed,e)}
+    else if(e.t==="CIRCLE"&&e.r>0){const pts=[];for(let i=0;i<96;i++){const a=TAU*i/96;pts.push([e.x+e.r*Math.cos(a),e.y+e.r*Math.sin(a)])}addC(pts,true,e)}
+    else if(e.t==="ELLIPSE"){const a0=e.a0==null?0:e.a0,a1=e.a1==null?TAU:e.a1;let sp=a1-a0;if(sp<=0)sp+=TAU;const N=Math.max(24,Math.ceil(144*sp/TAU));const mx=e.x2,my=e.y2,nx=-my*e.ratio,ny=mx*e.ratio;const pts=[];for(let i=0;i<=N;i++){const t=a0+sp*i/N;pts.push([e.x+Math.cos(t)*mx+Math.sin(t)*nx,e.y+Math.cos(t)*my+Math.sin(t)*ny])}addC(pts,Math.abs(sp-TAU)<1e-4,e)}
+    else if(e.t==="ARC"&&e.r>0){let a0=e.a0*Math.PI/180,a1=e.a1*Math.PI/180;if(a1<=a0)a1+=TAU;const N=Math.max(8,Math.ceil((a1-a0)/(Math.PI/36)));const pts=[];for(let i=0;i<=N;i++){const t=a0+(a1-a0)*i/N;pts.push([e.x+e.r*Math.cos(t),e.y+e.r*Math.sin(t)])}addC(pts,false,e)}
+    else if(e.t==="SPLINE"){const cl=(e.fl&1)===1;let pts=null;
+      if(e.fp.length>=2)pts=catmull(e.fp,cl);
+      else if(e.cp.length>e.deg&&e.k.length===e.cp.length+e.deg+1){pts=[];const p=e.deg,t0=e.k[p],t1=e.k[e.cp.length];for(let i=0;i<=200;i++)pts.push(deBoor(p,e.k,e.cp,Math.min(t0+(t1-t0)*i/200,t1-1e-9)));pts.push([e.cp[e.cp.length-1].x,e.cp[e.cp.length-1].y])}
+      else if(e.cp.length>1)pts=e.cp.map(q=>[q.x,q.y]);
+      if(pts)addC(pts,cl,e)}
+    else if(e.t==="LINE"&&!/^(CUT|TUBE)_/i.test(e.layer||"")){addC([[e.x,e.y],[e.x2,e.y2]],false,e)}
+  }
+  /* join open pieces (lines/arcs/splines) into closed loops */
+  {const tol=0.5;let segs=open.map(p=>p.slice());
+    while(segs.length){let cur=segs.shift(),grown=true;
+      while(grown){grown=false;if(cur.length>2&&Math.hypot(cur[0][0]-cur[cur.length-1][0],cur[0][1]-cur[cur.length-1][1])<=tol)break;
+        for(let i=0;i<segs.length;i++){const s2=segs[i];for(const c2 of [s2,s2.slice().reverse()]){if(Math.hypot(cur[cur.length-1][0]-c2[0][0],cur[cur.length-1][1]-c2[0][1])<=tol){cur=cur.concat(c2.slice(1));segs.splice(i,1);grown=true;break}}if(grown)break}}
+      if(cur.length>2&&Math.hypot(cur[0][0]-cur[cur.length-1][0],cur[0][1]-cur[cur.length-1][1])<=tol){cur.pop();loops.push({pts:cur,ent:null})}}}
+  if(!ents.length)throw new Error("This DXF has no drawing in it (the ENTITIES section is empty). Check the shape is in model space on a visible layer, then save again.");
+  if(!loops.length)throw new Error("No closed outline found. Use a closed polyline, spline, ellipse or circle, or lines and arcs that join end to end.");
+  const best=loops.reduce((a,b)=>Math.abs(area(b.pts))>Math.abs(area(a.pts))?b:a);let out=best.pts;
+  if(area(out)<0)out=out.slice().reverse();
+  const xs=out.map(p=>p[0]),zs=out.map(p=>p[1]);const cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
+  const outline=out.map(p=>[+(p[0]-cx).toFixed(3),+(p[1]-cz).toFixed(3)]);
+  const holes=ents.filter(e=>e.t==="CIRCLE"&&e!==best.ent).map(e=>[e.x*units-cx,e.y*units-cz,e.r*2*units]).filter(h=>pointIn([h[0],h[1]],outline)).map(h=>h.map(v=>+v.toFixed(3)));
+  const cut={x:[],z:[]},tube={x:[],z:[]};for(const e of ents)if(e.t==="LINE"){const ly=(e.layer||"").toUpperCase();if(ly==="CUT_X")cut.x.push(+(e.x*units-cx).toFixed(3));if(ly==="CUT_Z")cut.z.push(+(e.y*units-cz).toFixed(3));if(ly==="TUBE_X")tube.x.push(+(e.x*units-cx).toFixed(3));if(ly==="TUBE_Z")tube.z.push(+(e.y*units-cz).toFixed(3))}
+  return {outline,holes,cut,tube,length:Math.max(...xs)-Math.min(...xs),width:Math.max(...zs)-Math.min(...zs)};
+}
+
+/* ---------------------------------------------------------------- output */
+
+/* ---------------------------------------------------------------- sheet-metal bending */
+function bendData(m){const n=String((m&&m.name)||"").toLowerCase();
+  if(m&&m.kind&&m.kind!=="metal")return null;
+  if(/stainless|\bss\b/.test(n))return {rf:1,K:.42,uts:600,sb:"2 to 4"};
+  if(/alu/.test(n))return {rf:1.5,K:.38,uts:230,sb:"1 to 2"};
+  if(/brass/.test(n))return {rf:1,K:.4,uts:350,sb:"1 to 3"};
+  if(/copper/.test(n))return {rf:1,K:.38,uts:220,sb:"1 to 2"};
+  if(/bronze/.test(n))return {rf:2,K:.4,uts:450,sb:"2 to 3"};
+  return {rf:1,K:.4,uts:400,sb:"1 to 2"};
+}
+function bendCalc(mat,t,rIn,skirt,flange){
+  const bd=bendData(mat)||{rf:1,K:.4,uts:400,sb:"1 to 2"};
+  const r=rIn>0?rIn:Math.max(t*bd.rf,0.5);
+  const BA=(Math.PI/2)*(r+bd.K*t), BD=2*(r+t)-BA, nb=(flange>0?2:1);
+  return {r,BA,BD,nb,fa:skirt?skirt+flange-nb*BD:0,rf:bd.rf,K:bd.K,uts:bd.uts,sb:bd.sb,bendable:!!bendData(mat)};
+}
+function bendReport(R){
+  const out=[];
+  for(const L of R.layers){ if(L.type!=="sheet"||!L.skirt)continue;
+    const b=L.bend,t=L.t,rows=[];const add=(lv,title,txt)=>rows.push({lv,title,txt});
+    if(!b.bendable){add("bad","Not a bending material",`${L.mat.name} can't be folded on a press brake. Use a metal sheet, or make the sides as separate pieces.`);out.push({L,rows,b});continue}
+    add(b.r+1e-9>=b.rf*t?"ok":"bad","Inside bend radius",`${fmt(b.r)} ${unit} (${(b.r/t).toFixed(1)} x thickness). ${L.mat.name} needs at least ${(b.rf).toFixed(1)} x thickness, ${fmt(b.rf*t)} ${unit}, or the outside of the fold can crack.`);
+    const minF=4*t+b.r;
+    add(L.skirt+1e-9>=minF?"ok":"bad","Side lip height",`${fmt(L.skirt)} ${unit} outside height. The press-brake die needs at least about ${fmt(minF)} ${unit} (4 x thickness plus radius) to grip the lip.`);
+    if(L.flange>0)add(L.flange+1e-9>=minF?"ok":"bad","Inward flange",`${fmt(L.flange)} ${unit}. It needs at least about ${fmt(minF)} ${unit} for the second fold. With the lip already up, a deep lip also needs a gooseneck punch to clear it.`);
+    const lens=[],segs=[];
+    for(const p of L.panels){
+      if(p.rim){for(const e of p.rim)segs.push(Math.hypot(e.b[0]-e.a[0],e.b[1]-e.a[1]))}
+      else{const sw=p.bbox[1]-p.bbox[0],sh=p.bbox[3]-p.bbox[2];if(p.edges.has("xmin")||p.edges.has("xmax"))lens.push(sh);if(p.edges.has("zmin")||p.edges.has("zmax"))lens.push(sw)}
+    }
+    const longest=Math.max(0,...lens,...segs);
+    const V=8*t,F=1.42*b.uts*t*t*longest/(V*1000);
+    add(longest<=3000&&F<=1000?"ok":"warn","Press brake",`Longest fold is ${fmt(longest)} ${unit}. Estimated force is about ${F.toFixed(0)} kN with a ${fmt(V)} ${unit} die opening. Typical brake: 3000 long, 1000 kN. Check your fabricator's machine.`);
+    if(segs.length){
+      const tot=segs.reduce((x,y)=>x+y,0);
+      add("warn","Curved edge",`The lip follows a curve, ${fmt(tot)} ${unit} of curved edge in all. A press brake only makes straight folds. A smooth curve needs roll-forming, or a separate rolled strip welded to the base sheet. Folding it as short straight pieces leaves a relief notch and a small step at each joint, and pieces under about 100 ${unit==="mm"?"mm":"mm"} are too short to hold in a brake.`);
+    }else{
+      add("info","Corners",`Where two lips meet, cut a corner relief about ${fmt(t+b.r)} ${unit} wide, or mitre and weld. The relief is not drawn in the flat pattern.`);
+    }
+    const bad=L.panels.filter(p=>!p.fit).length;
+    add(bad?"bad":"ok","Flat pattern",`Each lip adds ${fmt(L.skirt)} + ${fmt(L.flange)} minus ${b.nb} x ${b.BD.toFixed(2)} ${unit} bend deduction, so ${fmt(L.fa)} ${unit} per side. Bend allowance ${b.BA.toFixed(2)} ${unit} per fold, K-factor ${b.K}.${bad?" Some flat patterns are bigger than the sheet.":" All flat patterns fit the sheet."}`);
+    add("info","Springback",`Allow about ${b.sb} degrees of over-bend for ${L.mat.name}. Trial-bend a scrap piece first. ${/stainless/i.test(L.mat.name)?" Stainless shows grain direction on the fold, so keep the grain along the lip on visible faces.":""}`);
+    out.push({L,rows,b});
+  }
+  return out;
+}
+function bendCount(rep){let n=0;for(const r of rep)for(const x of r.rows)if(x.lv==="bad"||x.lv==="warn")n++;return n}
+function bendLine(R){const rep=bendReport(R);if(!rep.length)return"";const n=bendCount(rep);
+  return n?`<div class="warn">Bend check: ${n} point${n>1?"s":""} to review. Open the Bend check tab.</div>`:""}
+function bendHTML(R){
+  const rep=bendReport(R);if(!rep.length)return `<p class="note">No folded sheet in this build.</p>`;
+  return rep.map(({L,rows,b})=>`<div class="sheetwrap"><h3>${esc(L.code)} · ${esc(L.name)} · ${esc(L.mat.name)} ${fmt(L.t)} · side lip ${fmt(L.skirt)}${L.flange?" + flange "+fmt(L.flange):""}</h3>
+    <div class="bendlist">${rows.map(x=>`<div class="bendrow"><i class="dot ${x.lv}"></i><div><b>${x.title}</b><div class="note">${x.txt}</div></div></div>`).join("")}</div></div>`).join("")+
+    `<p class="note" style="margin-top:12px">These checks use common sheet-metal rules of thumb, not your fabricator's tooling. Ask them for their minimum lip, bend radius and brake size before cutting.</p>`;
+}
+
+
+/* ---------------------------------------------------------------- section details + fixings */
+function fixOf(R){const W=R.cfg.wiz||{},T=typeOf(W.type)||{};return (T.fix!=null&&W.fix&&W.fix.type!=="none")?W.fix:null}
+function fixList(R){
+  const fx=fixOf(R),out={A:0,B:0,bolts:0,lipLen:0,sideLen:0,above:0,below:0};
+  if(fx){
+    const tb=R.layers.find(L=>L.type==="tube");
+    if(tb){
+      const per=tb.members.reduce((s,m)=>s+(Math.max(2,Math.ceil(m.len/fx.pitch)+1)),0);
+      const dn=R.layers.find(L=>L.type==="sheet"&&Math.abs(L.y1-tb.y0)<0.05),up=R.layers.find(L=>L.type==="sheet"&&Math.abs(L.y0-tb.y1)<0.05);
+      if(dn){out.below=per;out.dn=dn}
+      if(up){out.above=per;out.up=up}
+      out.A=out.below+out.above;out.tb=tb;
+    }
+    const sk=R.layers.filter(L=>L.type==="sheet"&&L.skirt);
+    for(const L of sk)for(const p of L.panels){
+      if(p.rim)for(const e of p.rim)out.lipLen+=Math.hypot(e.b[0]-e.a[0],e.b[1]-e.a[1]);
+      else{const sw=p.bbox[1]-p.bbox[0],sh=p.bbox[3]-p.bbox[2];if(p.edges.has("xmin"))out.lipLen+=sh;if(p.edges.has("xmax"))out.lipLen+=sh;if(p.edges.has("zmin"))out.lipLen+=sw;if(p.edges.has("zmax"))out.lipLen+=sw}
+    }
+    const sd=R.layers.find(L=>L.type==="sides");
+    if(sd)for(const p of sd.panels)out.sideLen+=(p.bbox[1]-p.bbox[0]);
+    out.B=Math.ceil((out.lipLen+out.sideLen)/fx.pitch);
+  }
+  if(R.cfg.bolts&&R.cfg.bolts.enabled!==false&&BOLTED.includes((R.cfg.wiz||{}).system))out.bolts=R.holes.length;
+  return out;
+}
+function fixCheck(R){
+  const fx=fixOf(R);if(!fx||fx.type==="none")return"";
+  const n=fixList(R),tot=n.A+n.B,d=fx.dia||0,msgs=[];
+  if(fx.type==="weld")return `About ${tot} tack welds of 15 ${unit==="mm"?"mm":""} length at ${fmt(fx.pitch)} ${unit} centres.`;
+  msgs.push(`About ${tot} fixings in total (${n.A} sheet to frame, ${n.B} side to frame).`);
+  const r=fx.pitch/d;
+  if(r<3)msgs.push(`Pitch is ${r.toFixed(1)} x the diameter. Under 3 x can distort the sheet. Typical is 4 to 8 x.`);
+  else if(r>10)msgs.push(`Pitch is ${r.toFixed(0)} x the diameter. Over 10 x can let the sheet lift between fixings. Typical is 4 to 8 x.`);
+  const tb=n.tb;if(tb&&tb.ribW<3*d)msgs.push(`The tube (${fmt(tb.ribW)} ${unit}) is narrower than 3 x the fixing diameter.`);
+  return msgs.join(" ");
+}
+function fixBOM(R){
+  const fx=fixOf(R),n=fixList(R),rows=[],c=R.cfg;
+  const metalName=(L)=>/stainless/i.test(L.mat.name)?"stainless steel":/alu/i.test(L.mat.name)?"aluminium":"zinc-plated steel";
+  if(fx&&fx.type!=="none"){
+    const L0=n.dn||n.up||R.layers.find(L=>L.type==="sheet"&&L.skirt)||R.layers[0];const tT=n.tb?n.tb.tubeT:2;
+    const t0=(n.dn||n.up||L0).t,d=fx.dia;
+    const lab=FIXT[fx.type].label;
+    const spec=(t,wall)=>{const grip=t+wall;return fx.type==="rivet"?`${lab} Ø${d} x ${Math.ceil(grip+1.5*d)} (grip ${fmt(grip)} ${unit}), ${metalName(L0)}`:fx.type==="weld"?"Tack weld 15 mm":`${lab} Ø${d} x ${Math.ceil(grip+10)}, ${metalName(L0)}`};
+    if(n.A)rows.push({item:"Sheet to frame",spec:spec(t0,tT),qty:n.A,note:`Pitch ${fmt(fx.pitch)} ${unit} along each tube`});
+    if(n.B){const sk=R.layers.find(L=>L.type==="sheet"&&L.skirt)||R.layers.find(L=>L.type==="sides");rows.push({item:"Side or lip to frame",spec:spec(sk?sk.t:2,tT),qty:n.B,note:`Pitch ${fmt(fx.pitch)} ${unit} along the lip`})}
+  }
+  if(n.bolts){
+    const hl=R.layers.filter(L=>L.type==="sheet"&&L.holesOn);const len=hl.reduce((s,L)=>s+L.t,0);
+    const dia=c.bolts.dia<=11?"M10":"M"+Math.round(c.bolts.dia-0.5);
+    rows.push({item:"Through bolt",spec:`${dia} x ${Math.ceil((len+20)/5)*5} bolt, 2 washers, nut`,qty:n.bolts,note:`Hole Ø${fmt(c.bolts.dia)}, counterbore Ø${fmt(c.bolts.cbore_dia)} x ${fmt(c.bolts.cbore_depth)}`});
+  }
+  return rows;
+}
+
+function secBent(pts,rc){let d="M"+pts[0][0].toFixed(2)+","+pts[0][1].toFixed(2);
+  for(let i=1;i<pts.length-1;i++){const p0=pts[i-1],p1=pts[i],p2=pts[i+1];
+    const u=[p0[0]-p1[0],p0[1]-p1[1]],v=[p2[0]-p1[0],p2[1]-p1[1]],lu=Math.hypot(u[0],u[1]),lv=Math.hypot(v[0],v[1]),r=Math.min(rc,lu*.98,lv*.98);
+    const a=[p1[0]+u[0]/lu*r,p1[1]+u[1]/lu*r],b=[p1[0]+v[0]/lv*r,p1[1]+v[1]/lv*r],cr=(-u[0])*v[1]-(-u[1])*v[0];
+    d+=`L${a[0].toFixed(2)},${a[1].toFixed(2)}A${r.toFixed(2)},${r.toFixed(2)} 0 0 ${cr>0?1:0} ${b[0].toFixed(2)},${b[1].toFixed(2)}`}
+  const l=pts[pts.length-1];return d+`L${l[0].toFixed(2)},${l[1].toFixed(2)}`}
+const SECDEFS=`<defs><pattern id="hM" width="1.8" height="1.8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V1.8" stroke="rgba(0,0,0,.38)" stroke-width=".22"/></pattern><pattern id="hW" width="4" height="2.2" patternUnits="userSpaceOnUse"><path d="M0 1.1h2.6M2.9 .3h1" stroke="rgba(70,38,8,.42)" stroke-width=".2" fill="none"/></pattern><pattern id="hP" width="2" height="2" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".2" fill="rgba(0,0,0,.4)"/></pattern></defs>`;
+const secCol=L=>L.mat.color||"#bbb",secPat=L=>L.mat.kind==="metal"?"hM":L.mat.kind==="wood"?"hW":"hP";
+
+function secKit(ox,oy,fs){
+  const X=x=>+(ox+x).toFixed(2),Y=y=>+(oy-y).toFixed(2),F=fmt;
+  const T=(x,y,s,anc,extra)=>`<text x="${X(x)}" y="${Y(y)}" font-size="${fs}" text-anchor="${anc||"middle"}" fill="currentColor" font-family="IBM Plex Mono,monospace" ${extra||""}>${s}</text>`;
+  const ln=(x1,y1,x2,y2,w,extra)=>`<line x1="${X(x1)}" y1="${Y(y1)}" x2="${X(x2)}" y2="${Y(y2)}" stroke="currentColor" stroke-width="${w||.25}" ${extra||""}/>`;
+  const tk=(x,y)=>`<path d="M${X(x)-.8},${Y(y)+.8}L${X(x)+.8},${Y(y)-.8}" stroke="currentColor" stroke-width=".3"/>`;
+  const dimV=(x,y1,y2,lab,ext)=>ln(x,y1,x,y2)+tk(x,y1)+tk(x,y2)+(ext?ln(x+ext[0],y1,x+ext[1],y1,.15)+ln(x+ext[0],y2,x+ext[1],y2,.15):"")+T(x-1.4,(y1+y2)/2-fs*.3,lab,"end");
+  const dimH=(y,x1,x2,lab)=>ln(x1,y,x2,y)+tk(x1,y)+tk(x2,y)+T((x1+x2)/2,y+fs*.45,lab,"middle");
+  const rect=(x,y,w,h,L)=>`<rect x="${X(x)}" y="${Y(y+h)}" width="${w}" height="${h}" fill="${secCol(L)}" stroke="#222" stroke-width=".35"/><rect x="${X(x)}" y="${Y(y+h)}" width="${w}" height="${h}" fill="url(#${secPat(L)})"/>`;
+  const bent=(pts,t,rc,L)=>{const d=secBent(pts.map(p=>[X(p[0]),Y(p[1])]),rc);return `<path d="${d}" fill="none" stroke="#222" stroke-width="${t+.7}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${secCol(L)}" stroke-width="${t}"/><path d="${d}" fill="none" stroke="url(#${secPat(L)})" stroke-width="${t}"/>`};
+  const tube=(x,y,w,h,wall,L)=>`<rect x="${X(x)}" y="${Y(y+h)}" width="${w}" height="${h}" rx="${Math.min(wall*1.5,w/3)}" fill="${secCol(L)}" stroke="#222" stroke-width=".35"/><rect x="${X(x)}" y="${Y(y+h)}" width="${w}" height="${h}" rx="${Math.min(wall*1.5,w/3)}" fill="url(#${secPat(L)})"/><rect x="${X(x+wall)}" y="${Y(y+h-wall)}" width="${Math.max(w-2*wall,.5)}" height="${Math.max(h-2*wall,.5)}" rx="${wall*.5}" fill="var(--panel)" stroke="#222" stroke-width=".3"/>`;
+  const bal=(x,y,s)=>`<circle cx="${X(x)}" cy="${Y(y)}" r="${fs*.95}" fill="var(--panel)" stroke="currentColor" stroke-width=".35"/>`+T(x,y-fs*.33,s,"middle",'font-weight="500"');
+  const dark="#1f2326";
+  return {X,Y,T,ln,tk,dimV,dimH,rect,bent,tube,bal,dark,F};
+}
+
+function secEdge(R){
+  const c=R.cfg,Ls=R.layers,fx=fixOf(R);
+  const skL=Ls.find(L=>L.type==="sheet"&&L.skirt),sdL=Ls.find(L=>L.type==="sides"),tbL=Ls.find(L=>L.type==="tube"),rbL=Ls.find(L=>L.type==="ribs");
+  const H=Math.max(...Ls.map(L=>L.y1),skL?skL.y0+skL.skirt:0);
+  const insOf=L=>{let ins=0;for(const s of Ls){if(s.type==="sheet"&&s.skirt&&L!==s&&(L.type==="tube"||L.type==="ribs"||(L.type==="sheet"&&!L.skirt))&&L.y0<s.y0+s.skirt-1e-6){ins=Math.max(ins,s.t);if(s.flange&&L.y1>s.y0+s.skirt-s.t+1e-6)ins=Math.max(ins,s.flange+.5)}}return ins};
+  const sdT=sdL?sdL.t:0,mem=tbL||rbL,mw=mem?mem.ribW:0,ins=mem?Math.max(insOf(mem),sdT):0;
+  const Wv=Math.max(72,ins+mw+30),fs=3.2,ox=66,oy=H+34;
+  const k=secKit(ox,oy,fs),{X,Y,T,F}=k;
+  let g="",d="",b="";
+  Ls.forEach((L,i)=>{
+    if(L.type==="sheet"){
+      if(L.skirt){const t=L.t,rc=L.bend.r+t/2,yb=L.y0+t/2,yT=L.y0+L.skirt-t/2;
+        const pts=L.flange>0?[[L.flange,yT],[t/2,yT],[t/2,yb],[Wv,yb]]:[[t/2,yT],[t/2,yb],[Wv,yb]];g+=k.bent(pts,t,rc,L)}
+      else g+=k.rect(sdT,L.y0,Wv-sdT,L.t,L);
+    }else if(L.type==="tube")g+=k.tube(ins,L.y0,L.ribW,L.t,L.tubeT,L);
+    else if(L.type==="ribs")g+=k.rect(ins,L.y0,L.ribW,L.t,L);
+    else if(L.type==="sides"){const t=L.t,yT=L.y1-t/2;g+=L.flange>0?k.bent([[t/2,L.y0],[t/2,yT],[L.flange,yT]],t,t*1.5,L):k.rect(0,L.y0,t,L.y1-L.y0,L)}
+  });
+  /* fixings */
+  const dk=k.dark;let fixKey="";
+  if(fx&&fx.type!=="none"&&tbL){
+    const dd=fx.dia||4.8,isRiv=fx.type==="rivet",isW=fx.type==="weld",xr=ins+mw/2;
+    const vert=(S,below)=>{ if(isW)return"";const y0=below?S.y0:S.y1,dir=below?-1:1;const yEnd=below?tbL.y0+tbL.tubeT:tbL.y1-tbL.tubeT;
+      let s=`<rect x="${X(xr-dd/2)}" y="${Y(Math.max(y0,yEnd))}" width="${dd}" height="${Math.abs(yEnd-y0)}" fill="${dk}"/>`;
+      s+=isRiv?`<rect x="${X(xr-dd*.9)}" y="${Y(y0+(below?0:dd*.45))}" width="${dd*1.8}" height="${dd*.45}" rx="${dd*.2}" fill="${dk}"/><ellipse cx="${X(xr)}" cy="${Y(yEnd-dir*dd*.1)}" rx="${dd*.75}" ry="${dd*.3}" fill="${dk}"/>`
+        :`<path d="M${X(xr-dd*.9)},${Y(y0)}L${X(xr+dd*.9)},${Y(y0)}L${X(xr)},${Y(y0-dir*dd*.6)}Z" fill="${dk}"/>`;
+      return s};
+    if(fixList(R).dn)g+=vert(fixList(R).dn,true);
+    if(fixList(R).up)g+=vert(fixList(R).up,false);
+    const ym=tbL.y0+tbL.t/2,tIn=skL?skL.t:sdL?sdL.t:0;
+    if((skL||sdL)&&!isW){const x0=0,xEnd=ins+tbL.tubeT;
+      g+=`<rect x="${X(x0)}" y="${Y(ym+dd/2)}" width="${xEnd-x0}" height="${dd}" fill="${dk}"/>`;
+      g+=isRiv?`<rect x="${X(-dd*.45)}" y="${Y(ym+dd*.9)}" width="${dd*.45}" height="${dd*1.8}" rx="${dd*.2}" fill="${dk}"/><ellipse cx="${X(xEnd+dd*.1)}" cy="${Y(ym)}" rx="${dd*.3}" ry="${dd*.75}" fill="${dk}"/>`:`<path d="M${X(-dd*.6)},${Y(ym+dd*.9)}L${X(-dd*.6)},${Y(ym-dd*.9)}L${X(0)},${Y(ym)}Z" fill="${dk}"/>`}
+    if(isW){const y=tbL.y0+(Ls.find(L=>Math.abs(L.y1-tbL.y0)<.05)||{t:0}).t*0;g+=`<path d="M${X(ins)},${Y(tbL.y0)}l5,0l-5,-5z" fill="${dk}"/>`}
+    const fl=FIXT[fx.type].label;
+    if(fixList(R).A){g+=k.bal(xr,-fs*3.6,"A")+k.ln(xr,-fs*2.6,xr,-fs*.4*0-.5,.3);fixKey+=`<tr><td class="n"><b>A</b></td><td>${fl}${fx.dia?" Ø"+fx.dia:""}, ${fmt(fx.pitch)} ${unit} c/c</td><td>Sheet to tube frame, through the sheet and the tube wall</td></tr>`}
+    if(fixList(R).B&&(skL||sdL)){g+=k.bal(-fs*2.4-dd,ym,"B")+k.ln(-fs*1.5-dd,ym,-dd*.5,ym,.3);fixKey+=`<tr><td class="n"><b>B</b></td><td>${fl}${fx.dia?" Ø"+fx.dia:""}, ${fmt(fx.pitch)} ${unit} c/c</td><td>${skL?"Folded lip":"Side sheet"} to the perimeter tube</td></tr>`}
+  }
+  /* dimensions */
+  const cx=-22;let acc=[];
+  Ls.filter(L=>L.type!=="sides").forEach(L=>{d+=k.dimV(cx,L.y0,L.y0+(L.type==="sheet"&&L.skirt?L.t:L.t),F(L.t),[2,cx*-1>0?0:0])});
+  if(skL){d+=k.dimV(cx-5.2*fs,0,skL.skirt,F(skL.skirt));if(H>skL.skirt+.01)d+=k.dimV(cx-10.4*fs,0,H,F(H));if(skL.flange)d+=k.dimH(skL.skirt+4,0,skL.flange,F(skL.flange));
+    d+=k.T(-4,-fs*3.4,"R"+F(skL.bend.r)+" inside","end")}
+  else d+=k.dimV(cx-5.2*fs,0,H,F(H));
+  if(tbL)d+=k.dimH(Math.max(tbL.y1,H)+4+(skL?fs*2.4:0),ins,ins+mw,F(mw)+" x "+F(mw)+" x "+F(tbL.tubeT));
+  if(rbL)d+=k.dimH(rbL.y1+4,ins,ins+mw,F(mw));
+  /* balloons */
+  const bx=Wv+12;let key="";
+  Ls.forEach((L,i)=>{const no=i+1;let ym=(L.y0+L.y1)/2,xe=Wv;
+    if(L.type==="sides"){b+=k.bal(L.t/2,H+fs*3,no)+k.ln(L.t/2,H+fs*2,L.t/2,L.y1,.3);return}
+    if(L.type==="tube"||L.type==="ribs")xe=ins+L.ribW;
+    if(L.type==="sheet"&&L.skirt)ym=L.y0+L.t/2;
+    b+=k.ln(xe,ym,bx-fs,ym,.3)+k.bal(bx,ym,no);
+  });
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ox+Wv+34} ${oy+26}" role="img" aria-label="Edge section" style="color:var(--ink)">${SECDEFS}${g}${d}${b}</svg>`;
+  return {svg,fixKey};
+}
+
+function secField(R){
+  const c=R.cfg,Ls=R.layers.filter(L=>L.type!=="sides"),mem=Ls.find(L=>L.type==="tube")||Ls.find(L=>L.type==="ribs");
+  const H=Math.max(...Ls.map(L=>L.y1)),mw=mem?mem.ribW:0,Wf=mem?16+mw+44+mw+16:190,fs=3.2,ox=66,oy=H+30;
+  const k=secKit(ox,oy,fs),{X,Y,T,F}=k;
+  let g="",d="",b="";
+  const xa=16,xb=Wf-16-mw,sheets=Ls.filter(L=>L.type==="sheet");
+  let spac=0;if(mem){const ps=[...new Set(mem.members.filter(m=>m.axis==="z").map(m=>Math.round(m.pos)))].sort((a,b)=>a-b);const df=ps.slice(1).map((v,i)=>v-ps[i]).filter(v=>v>20);spac=df.length?Math.min(...df):0}
+  let si=0;
+  Ls.forEach(L=>{
+    if(L.type==="sheet"){g+=k.rect(0,L.y0,Wf,L.t,L);
+      if(!mem){const sx=Wf*(.28+.1*si);const gap=Math.max(L.cfg.gap||0,.6);g+=`<rect x="${X(sx)}" y="${Y(L.y1)}" width="${gap}" height="${L.t}" fill="var(--panel)" stroke="#222" stroke-width=".25"/>`;
+        if(L.keys){const kw=Math.min(c.keys.w,Wf*.35),kh=Math.max(L.t*.55,2);g+=`<rect x="${X(sx-kw/2)}" y="${Y(L.y0+(L.t+kh)/2)}" width="${kw}" height="${kh}" fill="none" stroke="#222" stroke-width=".35" stroke-dasharray="1.6 1"/>`;if(si===0)g+=k.T(sx,L.y0-fs*1.2,"Key lock across the seam","middle")}}
+      si++}
+    else if(L.type==="tube"){g+=k.tube(xa,L.y0,mw,L.t,L.tubeT,L)+k.tube(xb,L.y0,mw,L.t,L.tubeT,L)}
+    else if(L.type==="ribs"){g+=k.rect(xa,L.y0,mw,L.t,L)+k.rect(xb,L.y0,mw,L.t,L)}
+  });
+  if(mem){const xm=Wf/2;g+=`<path d="M${X(xm-3)},${Y(-1)}L${X(xm+3)},${Y(H+1)}M${X(xm+3)},${Y(-1)}L${X(xm+9)},${Y(H+1)}" stroke="var(--panel)" stroke-width="3.2"/><path d="M${X(xm-3)},${Y(-1)}L${X(xm+3)},${Y(H+1)}M${X(xm+3)},${Y(-1)}L${X(xm+9)},${Y(H+1)}" stroke="currentColor" stroke-width=".3" fill="none"/>`;
+    d+=k.dimH(H+6,xa+mw/2,xb+mw/2,(spac?F(spac):"max "+F(mem.cfg.max_spacing||0))+" c/c")}
+  /* bolt through the stack */
+  const hl=Ls.filter(L=>L.type==="sheet"&&L.holesOn);
+  if(c.bolts&&c.bolts.enabled!==false&&BOLTED.includes((c.wiz||{}).system)&&hl.length){
+    const y0=hl[0].y0,y1=hl[hl.length-1].y1,bd=c.bolts.dia,bx=Wf*.8,cb=c.bolts.cbore_dia,cd=Math.min(c.bolts.cbore_depth,hl[hl.length-1].t*.8);
+    g+=`<rect x="${X(bx-cb/2)}" y="${Y(y1)}" width="${cb}" height="${cd}" fill="var(--panel)" stroke="#222" stroke-width=".3"/>`;
+    g+=`<rect x="${X(bx-bd*.45)}" y="${Y(y1-cd+.5)}" width="${bd*.9}" height="${y1-y0-cd+.5+bd*.5}" fill="${k.dark}"/><rect x="${X(bx-bd*.9)}" y="${Y(y1-cd+.5)-0}" width="${bd*1.8}" height="${bd*.6}" fill="${k.dark}"/>`;
+    g+=`<rect x="${X(bx-bd*1.3)}" y="${Y(y0)}" width="${bd*2.6}" height="${bd*.25}" fill="${k.dark}"/><rect x="${X(bx-bd*.95)}" y="${Y(y0-bd*.25)}" width="${bd*1.9}" height="${bd*.8}" fill="${k.dark}"/>`;
+    d+=k.T(bx,y1+fs*1.1,`M${Math.round(bd-.5)} bolt, Ø${F(bd)} hole`,"middle");b+=k.bal(bx,y0-fs*3.4,"C")+k.ln(bx,y0-fs*2.4,bx,y0-bd*1.2,.3);
+  }
+  const cx=-12;Ls.forEach(L=>{d+=k.dimV(cx,L.y0,L.y1,F(L.t))});d+=k.dimV(cx-5.2*fs,0,H,F(H));
+  const bx2=Wf+12;
+  Ls.forEach((L,i)=>{const ym=(L.y0+L.y1)/2;const xe=Wf;b+=k.ln(xe,ym,bx2-fs,ym,.3)+k.bal(bx2,ym,R.layers.indexOf(L)+1)});
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ox+Wf+34} ${oy+26}" role="img" aria-label="Field section" style="color:var(--ink)">${SECDEFS}${g}${d}${b}</svg>`;
+  return svg;
+}
+
+function secParts(R){
+  const c=R.cfg;
+  return R.layers.map((L,i)=>{
+    let size="",note="";
+    if(L.type==="sheet"){size=`${fmt(L.t)} ${unit} sheet`;
+      if(L.skirt){size+=`, folded lip ${fmt(L.skirt)}${L.flange?" + flange "+fmt(L.flange):""}`;note=`Inside bend radius ${fmt(L.bend.r)} ${unit}. Flat pattern adds ${fmt(L.fa)} per side.`}
+      else note=`${L.panels.length} panel${L.panels.length>1?"s":""}${L.keys?", key locks":""}${L.holesOn&&c.bolts.enabled!==false&&BOLTED.includes((c.wiz||{}).system)?", bolt holes":""}`}
+    else if(L.type==="tube"){size=`${fmt(L.ribW)} x ${fmt(L.t)} x ${fmt(L.tubeT)} tube`;note=`${L.members.length} pieces, ${(L.cfg.max_spacing?"max "+fmt(L.cfg.max_spacing)+" spacing":"")}`}
+    else if(L.type==="ribs"){size=`${fmt(L.ribW)} wide x ${fmt(L.t)} high rib`;note=`${L.members.length} ribs`}
+    else if(L.type==="sides"){size=`${fmt(L.t)} ${unit} side sheet, ${fmt(L.y1-L.y0)} high`;note=L.cfg.trim_leg?`Angle trim ${fmt(L.cfg.trim_leg)} leg at each joint`:""}
+    return `<tr><td class="n"><b>${i+1}</b></td><td>${esc(L.name)}</td><td>${esc(L.mat.name)}</td><td>${size}</td><td>${note}</td></tr>`}).join("");
+}
+function sectionHTML(R){
+  const e=secEdge(R),f=secField(R),nb=fixBOM(R);
+  const fixHtml=e.fixKey;
+  return `<div class="sheetwrap"><h3>Section A-A · edge of the canopy</h3>${e.svg}</div>
+  <div class="sheetwrap"><h3>Section B-B · across the field</h3>${f}</div>
+  <div class="tblwrap"><table><thead><tr><th class="n">No</th><th>Part</th><th>Material</th><th>Size</th><th>Notes</th></tr></thead><tbody>${secParts(R)}${fixHtml}${R.cfg.bolts&&R.cfg.bolts.enabled!==false&&BOLTED.includes((R.cfg.wiz||{}).system)&&R.layers.some(L=>L.holesOn)?`<tr><td class="n"><b>C</b></td><td>Through bolt, Ø${fmt(R.cfg.bolts.dia)} hole</td><td></td><td>Counterbore Ø${fmt(R.cfg.bolts.cbore_dia)} x ${fmt(R.cfg.bolts.cbore_depth)}</td><td>Washer and nut on the underside</td></tr>`:""}</tbody></table></div>
+  <div class="row" style="margin-top:12px"><button id="dl-sec">Save section A-A (SVG)</button><button id="dl-sec2">Save section B-B (SVG)</button></div>
+  <p class="note" style="margin-top:8px">Drawn to scale from the current settings. Layer thickness, tube size, lip, flange and bend radius all follow your inputs. Bolts, rivets and keys are shown schematically.</p>`;
+}
+function bomHTML(R){
+  const rows=fixBOM(R);if(!rows.length)return"";
+  return `<h3 style="margin:20px 0 8px">Fixings and hardware</h3><div class="tblwrap"><table><thead><tr><th>Item</th><th>Spec</th><th class="n">Qty</th><th>Notes</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.item}</td><td>${esc(r.spec)}</td><td class="n">${r.qty}</td><td>${esc(r.note)}</td></tr>`).join("")}</tbody></table></div><p class="note" style="margin-top:8px">Order about 5 percent spare. Counts are estimates from the layout.</p>`;
+}
+
+let timer=null;
+function recalc(formToo){clearTimeout(timer);timer=setTimeout(()=>{try{built=build(cfg)}catch(err){built=null;console.error(err);$("out").innerHTML='<div class="warn">Layout failed: '+esc(err.message)+'</div>';return}
+  if(!cfg.outline){cfg.length=built.bbox[1]-built.bbox[0];cfg.width=built.bbox[3]-built.bbox[2]}drawOut()},60)}
+const TABS=[["section","Section details"],["3d","3D view"],["plans","Layer plans"],["exploded","Exploded"],["cut","Cut list and fixings"],["parts","Part drawings"],["bend","Bend check"]];
+function drawOut(){
+  if(!built){return}
+  const R=built;if(typeof fixNote==="function")fixNote();if(tab==="bend"&&!R.layers.some(L=>L.type==="sheet"&&L.skirt))tab="3d";
+  $("tabs").innerHTML=TABS.filter(([k])=>k!=="bend"||R.layers.some(L=>L.type==="sheet"&&L.skirt)).map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join("");
+  const items=partItems(R);const nSheets=R.layers.filter(l=>l.type==="sheet").reduce((s,l)=>s+l.panels.length,0);
+  const wk=weightKg(R);
+  $("status").innerHTML=bendLine(R)+(R.warns.length?R.warns.slice(0,6).map(w=>`<div class="warn">${esc(w)}</div>`).join(""):`<div class="okline">All pieces fit their material's max sheet size.</div>`)+
+   `<div class="tiles"><div class="tile"><div class="k">Overall</div><div class="v">${fmtsz(R.bbox[1]-R.bbox[0],R.bbox[3]-R.bbox[2])}${unit==="mm"?"<small>mm</small>":""}</div></div><div class="tile"><div class="k">Height</div><div class="v">${fmt(R.layers.filter(l=>l.type!=="sides").reduce((s,l)=>s+l.t,0))}</div></div><div class="tile"><div class="k">Panels</div><div class="v">${nSheets}</div></div><div class="tile"><div class="k">Bolt holes</div><div class="v">${R.holes.length}</div></div><div class="tile"><div class="k">Weight, est.</div><div class="v">${wk.toFixed(0)}<small>kg</small></div></div></div>`;
+  const out=$("out");
+  dispose3D();
+  if(tab==="3d"){show3D(R);}
+  if(tab==="plans")out.innerHTML=R.layers.map(L=>`<div class="sheetwrap"><h3>${esc(L.code)} · ${esc(L.name)} · ${esc(L.mat.name)} ${fmt(L.t)}${L.type==="sheet"?" · "+L.panels.length+" panels":" · "+L.members.length+" ribs"}</h3>${planSVG(R,L)}</div>`).join("")+`<div class="row"><button id="dl-plans">Save layer plans (SVG)</button></div>`;
+  if(tab==="bend")out.innerHTML=bendHTML(R);
+  if(tab==="exploded")out.innerHTML=`<div class="sheetwrap"><h3>Exploded assembly</h3>${explodedSVG(R)}</div><div class="row"><button id="dl-exp">Save exploded view (SVG)</button></div>`;
+  if(tab==="cut"){
+    const rows=items.map(it=>`<tr><td class="n">${it.n}</td><td>${esc(it.pn)}</td><td>${esc(it.L.name)}</td><td>${esc(it.L.mat.name)}</td><td class="n">${fmt(it.L.t)}</td><td class="n">${fmtsz(Math.max(it.w,it.h),Math.min(it.w,it.h))}</td><td class="n">${it.L.skirt?fmtsz(Math.max(...it.flat),Math.min(...it.flat)):"-"}</td><td class="n">${it.qty}</td><td class="${it.fit?"fit-ok":"fit-bad"}">${it.fit?"OK":"too big"}</td></tr>`).join("");
+    out.innerHTML=`<div class="tblwrap"><table><thead><tr><th class="n">Item</th><th>Part number</th><th>Layer</th><th>Material</th><th class="n">Thick</th><th class="n">Finished size</th><th class="n">Flat pattern</th><th class="n">Qty</th><th>Max sheet</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="dl-csv">Save cut list (CSV)</button></div>
+    <p class="note" style="margin-top:8px">Finished size includes key tabs. Flat pattern adds the lip and flange, less the bend deduction (see Bend check).</p>`;
+  }
+  if(tab==="cut")out.insertAdjacentHTML("beforeend",bomHTML(R));
+  if(tab==="section"){out.innerHTML=sectionHTML(R);$("dl-sec").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_AA.svg",secEdge(R).svg);$("dl-sec2").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_BB.svg",secField(R))}
+  if(tab==="parts"){
+    out.innerHTML=`<div class="parts">${items.map(it=>`<div class="sheetwrap" style="margin:0"><h3>Item ${it.n} · ${esc(it.pn)} · qty ${it.qty}</h3>${partSVG(R,it)}<div class="stat">${esc(it.L.mat.name)} ${fmt(it.L.t)} · ${fmtsz(Math.max(it.w,it.h),Math.min(it.w,it.h))}${it.kind==="sheet"?" · "+it.rep.holes.length+" holes":""}</div><div class="row" style="margin-top:6px"><button class="mini" data-dlpart="${it.n}">Save SVG</button></div></div>`).join("")}</div>`;
+  }
+  $("b-count").textContent=R.holes.length+" holes, "+((cfg.bolts.add||[]).length)+" added and "+((cfg.bolts.remove||[]).length)+" removed by hand.";
+  if(tab==="plans"){document.querySelectorAll(".sheetwrap svg").forEach((svg,i)=>{const L=R.layers[i];if(!L||L.type!=="sheet"||!L.holesOn)return;
+    svg.style.cursor=editHoles?"crosshair":"default";
+    svg.addEventListener("click",ev=>{if(!editHoles)return;const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+      const x=Math.round(R.bbox[0]+q.x),z=Math.round(R.bbox[3]-q.y);
+      if(x<R.bbox[0]||x>R.bbox[1]||z<R.bbox[2]||z>R.bbox[3])return;
+      let best=null,bd=1e9;for(const hh of R.holes){const d=Math.hypot(hh[0]-x,hh[1]-z);if(d<bd){bd=d;best=hh}}
+      const tol=Math.max(30,(R.bbox[1]-R.bbox[0])/120);
+      cfg.bolts.add=cfg.bolts.add||[];cfg.bolts.remove=cfg.bolts.remove||[];
+      if(best&&bd<tol){const ai=cfg.bolts.add.findIndex(a=>Math.abs(a[0]-best[0])<6&&Math.abs(a[1]-best[1])<6);if(ai>=0)cfg.bolts.add.splice(ai,1);else cfg.bolts.remove.push([best[0],best[1]])}
+      else cfg.bolts.add.push([x,z]);
+      recalc()})})}
+  const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
+  const wrapSvg=s=>'<?xml version="1.0"?>\n'+s.replace('<svg ','<svg color="#111" ').replace(/var\(--sheet\)/g,"#ffffff").replace(/var\(--bad\)/g,"#c00000").replace(/var\(--grid\)/g,"#e4e4e4");
+  on("dl-plans",()=>R.layers.forEach(L=>saveFile((cfg.model||"canopy")+"_"+L.code+"_plan.svg",wrapSvg(planSVG(R,L)))));
+  on("dl-exp",()=>saveFile((cfg.model||"canopy")+"_exploded.svg",wrapSvg(explodedSVG(R))));
+  on("dl-csv",()=>{const hd="Item,Part number,Layer,Material,Thickness mm,Finished X mm,Finished Z mm,Flat X mm,Flat Z mm,Qty,Fit\n";
+    saveFile((cfg.model||"canopy")+"_cutlist.csv",hd+items.map(it=>[it.n,it.pn,it.L.name,it.L.mat.name,it.L.t.toFixed(2),it.w.toFixed(1),it.h.toFixed(1),it.flat[0].toFixed(1),it.flat[1].toFixed(1),it.qty,it.fit?"OK":"TOO BIG"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n"))});
+  document.querySelectorAll("[data-dlpart]").forEach(b=>b.onclick=()=>{const it=items.find(i=>i.n===+b.dataset.dlpart);saveFile(it.pn.replace(/[^\w.-]+/g,"_")+".svg",wrapSvg(partSVG(R,it)))});
+}
+/* ---------------------------------------------------------------- 3D viewer (three.js, orbit controls) */
+let V3=null, lastCam=null, v3state={explode:0.35,hidden:{},rods:true};
+function dispose3D(){
+  if(!V3)return;
+  cancelAnimationFrame(V3.raf);V3.ro&&V3.ro.disconnect();
+  lastCam={pos:V3.camera.position.toArray(),tgt:V3.controls.target.toArray()};
+  V3.scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())}});
+  V3.controls.dispose();V3.renderer.dispose();V3=null;
+}
+function mkMat(L){const metal=L.mat.kind==="metal"||L.matId==="alu";return new THREE.MeshStandardMaterial({color:L.mat.color,metalness:metal?.15:.05,roughness:metal?.5:.82,side:THREE.DoubleSide})}
+function addMesh(grp,geom,mat,edge=true){const m=new THREE.Mesh(geom,mat);grp.add(m);if(edge){const e=new THREE.LineSegments(new THREE.EdgesGeometry(geom,35),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:.35}));e.position.copy(m.position);e.rotation.copy(m.rotation);m.add(new THREE.LineSegments(e.geometry,e.material))}return m}
+function boxAt(x0,x1,y0,y1,z0,z1){const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0);g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);return g}
+function buildScene3D(R){
+  const scene=new THREE.Scene();const stackLayers=R.layers.filter(l=>l.type!=="sides");
+  const gap=Math.max(stackLayers.reduce((s,l)=>s+l.t,0)*1.5,.07*Math.max(R.bbox[1]-R.bbox[0],R.bbox[3]-R.bbox[2]));
+  const groups=[];const [bx0,bx1,bz0,bz1]=R.bbox;
+  R.layers.forEach((L,i)=>{
+    const grp=new THREE.Group();grp.userData={i,base:0};const mat=mkMat(L);
+    if(L.type==="sheet"){
+      for(const p of L.panels){
+        const sh=new THREE.Shape(p.shape.map(q=>new THREE.Vector2(q[0],-q[1])));
+        if(L.holesOn)for(const hp of p.holes){const c=new THREE.Path();c.absarc(hp[0],-hp[1],R.cfg.bolts.dia/2,0,Math.PI*2,true);sh.holes.push(c)}
+        const g=new THREE.ExtrudeGeometry(sh,{depth:L.t,bevelEnabled:false,curveSegments:10});g.rotateX(-Math.PI/2);g.translate(0,L.y0,0);addMesh(grp,g,mat);
+        for(const r of p.adds)addMesh(grp,boxAt(r[0],r[1],L.y0,L.y1,r[2],r[3]),mat,false);
+        if(L.skirt&&!R.isRect&&p.rim){for(const e of p.rim){const t=L.t,sk=L.skirt,fl=L.flange,[ax,az]=e.a,[bx,bz]=e.b,[nx,nz]=e.n;const q=d=>new THREE.Shape([[ax,az],[bx,bz],[bx+nx*d,bz+nz*d],[ax+nx*d,az+nz*d]].map(v=>new THREE.Vector2(v[0],-v[1])));let g=new THREE.ExtrudeGeometry(q(t),{depth:sk,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,L.y0,0);addMesh(grp,g,mat,false);if(fl){g=new THREE.ExtrudeGeometry(q(fl),{depth:t,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,L.y0+sk-t,0);addMesh(grp,g,mat,false)}}}
+        if(L.skirt&&R.isRect){const t=L.t,sk=L.skirt,fl=L.flange,[x0,x1,z0,z1]=p.rect,E=p.edges;
+          if(E.has("xmin")){addMesh(grp,boxAt(bx0,bx0+t,L.y0,L.y0+sk,z0,z1),mat,false);if(fl)addMesh(grp,boxAt(bx0,bx0+fl,L.y0+sk-t,L.y0+sk,z0,z1),mat,false)}
+          if(E.has("xmax")){addMesh(grp,boxAt(bx1-t,bx1,L.y0,L.y0+sk,z0,z1),mat,false);if(fl)addMesh(grp,boxAt(bx1-fl,bx1,L.y0+sk-t,L.y0+sk,z0,z1),mat,false)}
+          if(E.has("zmin")){addMesh(grp,boxAt(x0,x1,L.y0,L.y0+sk,bz0,bz0+t),mat,false);if(fl)addMesh(grp,boxAt(x0,x1,L.y0+sk-t,L.y0+sk,bz0,bz0+fl),mat,false)}
+          if(E.has("zmax")){addMesh(grp,boxAt(x0,x1,L.y0,L.y0+sk,bz1-t,bz1),mat,false);if(fl)addMesh(grp,boxAt(x0,x1,L.y0+sk-t,L.y0+sk,bz1-fl,bz1),mat,false)}}
+      }
+    }else if(L.type==="ribs"){
+      for(const m of L.members){const w=L.ribW;if(m.axis==="s"){const me=addMesh(grp,new THREE.BoxGeometry(w,L.t,m.len),mat);me.rotation.y=Math.atan2(m.x2-m.x1,m.z2-m.z1);me.position.set((m.x1+m.x2)/2,(L.y0+L.y1)/2,(m.z1+m.z2)/2);continue}addMesh(grp,m.axis==="z"?boxAt(m.pos-w/2,m.pos+w/2,L.y0,L.y1,m.a,m.b):boxAt(m.a,m.b,L.y0,L.y1,m.pos-w/2,m.pos+w/2),mat)}
+    }else if(L.type==="tube"){
+      const w=L.ribW,hh=L.t,tt=L.tubeT;
+      for(const m of L.members){const s=new THREE.Shape([[0,0],[w,0],[w,hh],[0,hh]].map(q=>new THREE.Vector2(q[0],q[1])));
+        const hole=new THREE.Path([[tt,tt],[tt,hh-tt],[w-tt,hh-tt],[w-tt,tt]].map(q=>new THREE.Vector2(q[0],q[1])));s.holes.push(hole);
+        const g=new THREE.ExtrudeGeometry(s,{depth:m.len,bevelEnabled:false});const me=addMesh(grp,g,mat);
+        if(m.axis==="s"){const th=Math.atan2(m.x2-m.x1,m.z2-m.z1);me.rotation.y=th;me.position.set(m.x1-Math.cos(th)*w/2,L.y0,m.z1+Math.sin(th)*w/2)}else if(m.axis==="z")me.position.set(m.pos-w/2,L.y0,m.a);else{me.rotation.y=Math.PI/2;me.position.set(m.a,L.y0,m.pos+w/2)}}
+    }else if(L.type==="sides"){
+      const t=L.t,fl=L.flange||0;
+      for(const p of L.panels){const [a0,a1]=p.along,e=p.edge;
+        if(e==="xmin"){addMesh(grp,boxAt(bx0,bx0+t,L.y0,L.y1,a0,a1),mat,false);if(fl)addMesh(grp,boxAt(bx0,bx0+fl,L.y1-t,L.y1,a0,a1),mat,false)}
+        if(e==="xmax"){addMesh(grp,boxAt(bx1-t,bx1,L.y0,L.y1,a0,a1),mat,false);if(fl)addMesh(grp,boxAt(bx1-fl,bx1,L.y1-t,L.y1,a0,a1),mat,false)}
+        if(e==="zmin"){addMesh(grp,boxAt(a0,a1,L.y0,L.y1,bz0,bz0+t),mat,false);if(fl)addMesh(grp,boxAt(a0,a1,L.y1-t,L.y1,bz0,bz0+fl),mat,false)}
+        if(e==="zmax"){addMesh(grp,boxAt(a0,a1,L.y0,L.y1,bz1-t,bz1),mat,false);if(fl)addMesh(grp,boxAt(a0,a1,L.y1-t,L.y1,bz1-fl,bz1),mat,false)}}
+      if(L.trim&&L.trim.length){const first=R.layers.find(l=>l.type==="sheet"),yf=first?first.y1:L.y0,g=L.trimLeg,tt=L.trimT;
+        for(const tr of L.trim){const e=tr.edge,ln=tr.len;
+          if(e==="xmin"){const xw=bx0+t;addMesh(grp,boxAt(xw,xw+tt,yf,yf+g,bz0+t,bz0+t+ln),mat,false);addMesh(grp,boxAt(xw,xw+g,yf,yf+tt,bz0+t,bz0+t+ln),mat,false)}
+          if(e==="xmax"){const xw=bx1-t;addMesh(grp,boxAt(xw-tt,xw,yf,yf+g,bz0+t,bz0+t+ln),mat,false);addMesh(grp,boxAt(xw-g,xw,yf,yf+tt,bz0+t,bz0+t+ln),mat,false)}
+          if(e==="zmin"){const zw=bz0+t;addMesh(grp,boxAt(bx0+t,bx0+t+ln,yf,yf+g,zw,zw+tt),mat,false);addMesh(grp,boxAt(bx0+t,bx0+t+ln,yf,yf+tt,zw,zw+g),mat,false)}
+          if(e==="zmax"){const zw=bz1-t;addMesh(grp,boxAt(bx0+t,bx0+t+ln,yf,yf+g,zw-tt,zw),mat,false);addMesh(grp,boxAt(bx0+t,bx0+t+ln,yf,yf+tt,zw-g,zw),mat,false)}}}
+    }
+    grp.userData.stackIndex=L.type==="sides"?-1:stackLayers.indexOf(L);
+    scene.add(grp);groups.push({grp,L});
+  });
+  // tie rods through aligned holes
+  const rods=new THREE.Group();rods.userData.rods=true;
+  if(R.holes.length&&stackLayers.length){const y0=stackLayers[0].y0+3,y1=stackLayers[stackLayers.length-1].y1-3;
+    const geo=new THREE.CylinderGeometry(5,5,y1-y0,10);const rm=new THREE.MeshStandardMaterial({color:0x7c8085,metalness:.7,roughness:.4});
+    const im=new THREE.InstancedMesh(geo,rm,R.holes.length);const m4=new THREE.Matrix4();
+    R.holes.forEach((hh,k)=>{m4.makeTranslation(hh[0],(y0+y1)/2,hh[1]);im.setMatrixAt(k,m4)});rods.add(im);rods.userData.h=y1-y0}
+  scene.add(rods);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x667788,.75));
+  const d1=new THREE.DirectionalLight(0xffffff,.8);d1.position.set(-2000,4000,3000);scene.add(d1);
+  const d2=new THREE.DirectionalLight(0xffffff,.35);d2.position.set(3000,-1500,-2000);scene.add(d2);
+  return {scene,groups,rods,gap,stackLayers};
+}
+function applyExplode(){
+  if(!V3)return;const {groups,gap,rods}=V3.s;
+  groups.forEach(({grp,L})=>{const si=grp.userData.stackIndex;grp.position.y=si<0?0:si*gap*v3state.explode;grp.visible=!v3state.hidden[L.code]});
+  rods.visible=v3state.rods&&v3state.explode<0.05;
+}
+function setView(name){
+  if(!V3)return;const [bx0,bx1,bz0,bz1]=V3.R.bbox,cx=(bx0+bx1)/2,cz=(bz0+bz1)/2,span=Math.max(bx1-bx0,bz1-bz0),H=V3.R.layers.reduce((s,l)=>Math.max(s,l.y1),0);
+  const cy=(V3.R.layers[0].y0+H)/2+(v3state.explode*V3.s.gap*(V3.s.stackLayers.length-1))/2;
+  V3.controls.target.set(cx,cy,cz);const d=span*1.15;
+  const P={iso:[cx-d*.55,cy+d*.6,cz+d*.9],top:[cx,cy+d*1.4,cz+.001],front:[cx,cy,cz+d*1.5],side:[cx+d*1.5,cy,cz],below:[cx-d*.4,cy-d*.9,cz+d*.5]}[name];
+  V3.camera.position.set(...P);V3.camera.lookAt(V3.controls.target);V3.controls.update();
+}
+function show3D(R){
+  const out=$("out");
+  out.innerHTML=`<div class="v3bar"><span class="seg" role="group" aria-label="View">${["iso","top","front","side","below"].map(v=>`<button data-view="${v}">${v==="iso"?"Iso":v[0].toUpperCase()+v.slice(1)}</button>`).join("")}</span>
+    <label>Explode <input type="range" id="v3-ex" min="0" max="1" step="0.01" value="${v3state.explode}"></label>
+    <label><input type="checkbox" id="v3-rods" ${v3state.rods?"checked":""}>Tie rods</label>
+    ${R.layers.map(l=>`<label><input type="checkbox" data-lay="${esc(l.code)}" ${v3state.hidden[l.code]?"":"checked"}>${esc(l.code)}</label>`).join("")}</div>
+    <div class="v3wrap"><canvas id="v3c" aria-label="3D canopy model"></canvas><div class="v3hint">drag to orbit · wheel to zoom · right-drag to pan</div></div>`;
+  if(typeof THREE==="undefined"||!THREE.OrbitControls){$("v3c").replaceWith(Object.assign(document.createElement("p"),{className:"note",textContent:"The 3D library could not load. Check your connection and reload."}));return}
+  const canvas=$("v3c");const w=canvas.clientWidth||800,hgt=canvas.clientHeight||500;
+  let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:false})}catch(e){canvas.replaceWith(Object.assign(document.createElement("p"),{className:"note",textContent:"WebGL is not available in this browser."}));return}
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(w,hgt,false);
+  const bg=getComputedStyle(document.documentElement).getPropertyValue("--viewport").trim()||"#ecedee";renderer.setClearColor(new THREE.Color(bg));
+  const camera=new THREE.PerspectiveCamera(35,w/hgt,10,400000);
+  const controls=new THREE.OrbitControls(camera,canvas);controls.enableDamping=true;controls.dampingFactor=.08;
+  const s=buildScene3D(R);V3={renderer,camera,controls,scene:s.scene,s,R,raf:0};
+  applyExplode();setView("iso");
+  if(lastCam){camera.position.fromArray(lastCam.pos);controls.target.fromArray(lastCam.tgt);controls.update()}
+  const loop=()=>{V3.raf=requestAnimationFrame(loop);controls.update();renderer.render(V3.scene,camera)};loop();
+  V3.ro=new ResizeObserver(()=>{const W=canvas.clientWidth,H2=canvas.clientHeight;if(W&&H2){renderer.setSize(W,H2,false);camera.aspect=W/H2;camera.updateProjectionMatrix()}});V3.ro.observe(canvas);
+  out.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{lastCam=null;setView(b.dataset.view)});
+  $("v3-ex").oninput=e=>{v3state.explode=+e.target.value;applyExplode()};
+  $("v3-rods").onchange=e=>{v3state.rods=e.target.checked;applyExplode()};
+  out.querySelectorAll("[data-lay]").forEach(c=>c.onchange=()=>{v3state.hidden[c.dataset.lay]=!c.checked;applyExplode()});
+}
+function init(){
+  cfg=newCfg({name:"Canopy",length:4000,width:1500});
+  wire();renderGallery();showEditor(false);
+}
+init();
+</script>
+</body></html>

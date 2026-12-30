@@ -1,0 +1,6 @@
+{"name":"Tube frame canopy","project":"TEST","model":"TF-01","length":5200,"width":1800,"height":42,
+ "bolts":{"enabled":false},
+ "layers":[
+  {"name":"Bottom sheet","code":"M","material":"alu","thickness":2,"gap":1,"holes":false},
+  {"name":"Tube frame","code":"TF","type":"tube","material":"alu","thickness":40,"tube_w":40,"tube_t":2,"max_spacing":600},
+  {"name":"Side sheets","code":"S","type":"sides","material":"alu","thickness":2,"height":42,"flange":15,"trim_leg":25,"gap":1}]}

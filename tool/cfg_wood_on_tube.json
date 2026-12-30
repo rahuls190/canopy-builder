@@ -1,0 +1,31 @@
+{
+ "name": "Wood bottom on tube frame",
+ "project": "TEST",
+ "model": "TW-01",
+ "length": 4800,
+ "width": 1500,
+ "height": 59.05,
+ "bolts": {
+  "enabled": false
+ },
+ "layers": [
+  {
+   "name": "Bottom ply",
+   "code": "B",
+   "material": "ply",
+   "thickness": 19.05,
+   "keys": true,
+   "holes": false
+  },
+  {
+   "name": "Tube frame",
+   "code": "TF",
+   "type": "tube",
+   "material": "alu",
+   "thickness": 40,
+   "tube_w": 40,
+   "tube_t": 2,
+   "max_spacing": 500
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "name": "Folded tube canopy",
+ "project": "TEST",
+ "model": "TF-02",
+ "length": 5200,
+ "width": 1800,
+ "height": 42,
+ "bolts": {
+  "enabled": false
+ },
+ "layers": [
+  {
+   "name": "Bottom sheet",
+   "code": "M",
+   "material": "alu",
+   "thickness": 2,
+   "gap": 1,
+   "skirt": 40,
+   "flange": 15,
+   "holes": false
+  },
+  {
+   "name": "Tube frame",
+   "code": "TF",
+   "type": "tube",
+   "material": "alu",
+   "thickness": 40,
+   "tube_w": 40,
+   "tube_t": 2,
+   "max_spacing": 600
+  }
+ ]
+}
