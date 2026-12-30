@@ -1,4 +1,4 @@
-"""A3 landscape sheets on the Viso title-block template: assembly sheet, layer plans, per-part production drawings."""
+"""A3 landscape sheets on a title-block template: assembly sheet, layer plans, per-part production drawings."""
 import io, math, datetime, os
 import matplotlib
 matplotlib.use("Agg")
