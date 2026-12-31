@@ -305,9 +305,11 @@ button.tcard .td{font-size:var(--fs-s);color:var(--ink2);font-weight:400;line-he
   <div id="mats"></div>
   <div class="row" style="margin:16px 0 12px;justify-content:space-between"><span class="stephead" style="margin:0">Layers, bottom to top</span><button class="mini" id="l-add"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add layer</button></div>
   <div id="layers"></div></div></details></div></div></details>
-    <details class="card"><summary><span class="t">STEP model and A3 drawings</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body">
-  <p class="note" style="margin-bottom:8px">This page lays out the canopy, draws the sections and lists the fixings. Save the config to hand it to the Python tool for STEP and A3 sheets. The Python tool does not know the new fixings or folded custom shapes yet, so it is only reliable for plain rectangular builds.</p>
-  <code>python canopy_tool.py my_canopy.json --step --pdf</code></div></details>
+    <details class="card" open><summary><span class="t">STEP model and drawings</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body">
+  <p class="note" style="margin-bottom:10px">The STEP file is an assembly with one named part per panel, tube, rib and rod, in the material colours. Holes are true cylinders. Opens in SolidWorks, Fusion, Rhino, FreeCAD and Onshape.</p>
+  <div class="row"><button class="pri" id="dl-step">Save STEP model</button></div>
+  <p class="note" id="step-note" style="margin-top:8px"></p>
+  <p class="note" style="margin-top:12px">Section details, layer plans, the exploded view and the cut list are saved from the tabs on the right. A3 sheets on a title-block template still come from the Python tool: <code>python canopy_tool.py my_canopy.json --pdf</code></p></div></details>
   </div>
   <div class="col" id="right">
     <div class="stage">
@@ -590,6 +592,7 @@ function build(c){
     holes.push([hx,hz]);
   }
   holes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  { const md=Math.max(+B.dia||10,4);for(let i=holes.length-1;i>0;i--)for(let j=0;j<i;j++)if(Math.hypot(holes[i][0]-holes[j][0],holes[i][1]-holes[j][1])<md){holes.splice(i,1);break} }
   { const rem=B.remove||[];for(let i=holes.length-1;i>=0;i--)if(rem.some(r=>Math.abs(holes[i][0]-r[0])<6&&Math.abs(holes[i][1]-r[1])<6))holes.splice(i,1);
     for(const a of(B.add||[]))if(!holes.some(h=>h[0]===a[0]&&h[1]===a[1]))holes.push([a[0],a[1]]); }
   if(B.enabled!==false)for(const h of(c.holes_in_outline||[]))holes.push([h[0],h[1]]);
@@ -1004,6 +1007,9 @@ function fixNote(){
   const msg=fixCheck(built);n.textContent=msg||"";
 }
 function wire(){
+  $("dl-step").onclick=()=>{if(!built){toast("Nothing to export yet");return}
+    try{const r=StepW.build(built);saveFile((cfg.model||"canopy").replace(/[^\w.-]+/g,"_")+".step",r.text);$("step-note").textContent="Saved "+r.parts+" parts ("+r.solids+" solids, "+Math.round(r.text.length/1024)+" KB)."}
+    catch(err){console.error(err);toast("STEP export failed: "+err.message)}};
   const W=()=>cfg.wiz;
   $("gallery").addEventListener("click",e=>{const b=e.target.closest("[data-type]");if(b)selectType(b.dataset.type)});
   $("b-change").onclick=()=>{showEditor(false);renderGallery()};
@@ -1441,7 +1447,7 @@ function drawOut(){
     <p class="note" style="margin-top:8px">Finished size includes key tabs. Flat pattern adds the lip and flange, less the bend deduction (see Bend check).</p>`;
   }
   if(tab==="cut")out.insertAdjacentHTML("beforeend",bomHTML(R));
-  if(tab==="section"){out.innerHTML=sectionHTML(R);$("dl-sec").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_AA.svg",secEdge(R).svg);$("dl-sec2").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_BB.svg",secField(R))}
+  if(tab==="section"&&!R.layers.some(L=>L.type!=="sides"))out.innerHTML='<div class="warn">The section needs at least one sheet, rib or tube layer. This stack has only side walls.</div>';else if(tab==="section"){out.innerHTML=sectionHTML(R);$("dl-sec").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_AA.svg",secEdge(R).svg);$("dl-sec2").onclick=()=>saveFile((R.cfg.model||"canopy")+"_section_BB.svg",secField(R))}
   if(tab==="parts"){
     out.innerHTML=`<div class="parts">${items.map(it=>`<div class="sheetwrap" style="margin:0"><h3>Item ${it.n} · ${esc(it.pn)} · qty ${it.qty}</h3>${partSVG(R,it)}<div class="stat">${esc(it.L.mat.name)} ${fmt(it.L.t)} · ${fmtsz(Math.max(it.w,it.h),Math.min(it.w,it.h))}${it.kind==="sheet"?" · "+it.rep.holes.length+" holes":""}</div><div class="row" style="margin-top:6px"><button class="mini" data-dlpart="${it.n}">Save SVG</button></div></div>`).join("")}</div>`;
   }
@@ -1465,6 +1471,172 @@ function drawOut(){
     saveFile((cfg.model||"canopy")+"_cutlist.csv",hd+items.map(it=>[it.n,it.pn,it.L.name,it.L.mat.name,it.L.t.toFixed(2),it.w.toFixed(1),it.h.toFixed(1),it.flat[0].toFixed(1),it.flat[1].toFixed(1),it.qty,it.fit?"OK":"TOO BIG"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n"))});
   document.querySelectorAll("[data-dlpart]").forEach(b=>b.onclick=()=>{const it=items.find(i=>i.n===+b.dataset.dlpart);saveFile(it.pn.replace(/[^\w.-]+/g,"_")+".svg",wrapSvg(partSVG(R,it)))});
 }
+/* ---------------------------------------------------------------- STEP writer (AP214, true B-rep, assembly with named parts) */
+const StepW=(()=>{
+  const f=n=>{const s=(Math.round(n*1e5)/1e5).toString();return /[.eE]/.test(s)?s:s+"."};
+  const q=s=>"'"+String(s).replace(/[^\x20-\x7e]/g,"?").replace(/'/g,"''")+"'";
+  const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  function area(p){let s=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];s+=a[0]*b[1]-b[0]*a[1]}return s/2}
+  function clean(p){const o=[];for(const v of p){const l=o[o.length-1];if(!l||Math.hypot(v[0]-l[0],v[1]-l[1])>1e-6)o.push(v)}
+    while(o.length>1&&Math.hypot(o[0][0]-o[o.length-1][0],o[0][1]-o[o.length-1][1])<1e-6)o.pop();return o}
+  class W{
+    constructor(){this.n=0;this.lines=[];this.parts=[]}
+    e(s){this.lines.push("#"+(++this.n)+"="+s+";");return this.n}
+    pt(p){return this.e(`CARTESIAN_POINT('',(${f(p[0])},${f(p[1])},${f(p[2])}))`)}
+    dir(d){return this.e(`DIRECTION('',(${f(d[0])},${f(d[1])},${f(d[2])}))`)}
+    ax(o,z,x){return this.e(`AXIS2_PLACEMENT_3D('',#${this.pt(o)},#${this.dir(z)},#${this.dir(x)})`)}
+    /* loops: [{poly:[[a,b]..]} | {circ:[a,b,r]}], first = outer. frame {o,u,v}; extrude along n=u x v by depth d */
+    prism(name,fr,loops,d){
+      const u=fr.u,v=fr.v,n=cross(u,v);
+      const P=(a,b,h)=>add(add(add(fr.o,mul(u,a)),mul(v,b)),mul(n,h));
+      const L=loops.map((l,i)=>{
+        if(l.poly){let p=clean(l.poly);if(p.length<3)return null;const ccw=area(p)>0;if(i===0?!ccw:ccw)p=p.slice().reverse();return {poly:p}}
+        return {circ:l.circ,cw:i>0}}).filter(Boolean);
+      if(!L.length||d<=0)return null;
+      const faces=[],topB=[],botB=[];
+      const edgeOf=(a,b,h0,h1,pa,pb)=>0;
+      for(let li=0;li<L.length;li++){
+        const l=L[li],bnd=li===0?"FACE_OUTER_BOUND":"FACE_BOUND";
+        if(l.poly){
+          const p=l.poly,k=p.length;
+          const V0=p.map(c=>this.e(`VERTEX_POINT('',#${this.pt(P(c[0],c[1],0))})`)),V1=p.map(c=>this.e(`VERTEX_POINT('',#${this.pt(P(c[0],c[1],d))})`));
+          const ln=(A,B)=>{const dd=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],len=Math.hypot(...dd);return this.e(`LINE('',#${this.pt(A)},#${this.e(`VECTOR('',#${this.dir(dd.map(x=>x/len))},${f(len)})`)})`)};
+          const E0=[],E1=[],Ev=[];
+          for(let i=0;i<k;i++){const j=(i+1)%k;
+            E0.push(this.e(`EDGE_CURVE('',#${V0[i]},#${V0[j]},#${ln(P(...p[i],0),P(...p[j],0))},.T.)`));
+            E1.push(this.e(`EDGE_CURVE('',#${V1[i]},#${V1[j]},#${ln(P(...p[i],d),P(...p[j],d))},.T.)`));
+            Ev.push(this.e(`EDGE_CURVE('',#${V0[i]},#${V1[i]},#${ln(P(...p[i],0),P(...p[i],d))},.T.)`))}
+          const oe=(id,fw)=>this.e(`ORIENTED_EDGE('',*,*,#${id},${fw?".T.":".F."})`);
+          topB.push([bnd,E1.map(id=>oe(id,true))]);
+          botB.push([bnd,E0.slice().reverse().map(id=>oe(id,false))]);
+          for(let i=0;i<k;i++){const j=(i+1)%k,dx=p[j][0]-p[i][0],dy=p[j][1]-p[i][1],len=Math.hypot(dx,dy);if(len<1e-9)continue;
+            const N=add(mul(u,dy/len),mul(v,-dx/len)),X=add(mul(u,dx/len),mul(v,dy/len));
+            const pl=this.e(`PLANE('',#${this.ax(P(...p[i],0),N,X)})`);
+            const lp=this.e(`EDGE_LOOP('',(#${oe(E0[i],true)},#${oe(Ev[j],true)},#${oe(E1[i],false)},#${oe(Ev[i],false)}))`);
+            faces.push(this.e(`ADVANCED_FACE('',(#${this.e(`FACE_OUTER_BOUND('',#${lp},.T.)`)}),#${pl},.T.)`))}
+        }else{
+          const [a,b,r]=l.circ,cw=l.cw,az=cw?mul(n,-1):n;
+          const c0=P(a,b,0),c1=P(a,b,d),s0=P(a+r,b,0),s1=P(a+r,b,d);
+          const Va=this.e(`VERTEX_POINT('',#${this.pt(s0)})`),Vb=this.e(`VERTEX_POINT('',#${this.pt(s1)})`);
+          const cir=(c)=>this.e(`CIRCLE('',#${this.ax(c,az,u)},${f(r)})`);
+          const E0=this.e(`EDGE_CURVE('',#${Va},#${Va},#${cir(c0)},.T.)`),E1=this.e(`EDGE_CURVE('',#${Vb},#${Vb},#${cir(c1)},.T.)`);
+          const lv=this.e(`LINE('',#${this.pt(s0)},#${this.e(`VECTOR('',#${this.dir(n)},${f(d)})`)})`);
+          const Ev=this.e(`EDGE_CURVE('',#${Va},#${Vb},#${lv},.T.)`);
+          const oe=(id,fw)=>this.e(`ORIENTED_EDGE('',*,*,#${id},${fw?".T.":".F."})`);
+          topB.push([bnd,[oe(E1,true)]]);botB.push([bnd,[oe(E0,false)]]);
+          const cy=this.e(`CYLINDRICAL_SURFACE('',#${this.ax(c0,n,u)},${f(r)})`);
+          const lp=this.e(`EDGE_LOOP('',(#${oe(E0,true)},#${oe(Ev,true)},#${oe(E1,false)},#${oe(Ev,false)}))`);
+          faces.push(this.e(`ADVANCED_FACE('',(#${this.e(`FACE_OUTER_BOUND('',#${lp},.T.)`)}),#${cy},${cw?".F.":".T."})`))
+        }
+      }
+      const mk=(B,h,N)=>{const pl=this.e(`PLANE('',#${this.ax(P(0,0,h),N,u)})`);
+        const bs=B.map(([t,es])=>this.e(`${t}('',#${this.e(`EDGE_LOOP('',(${es.map(x=>"#"+x).join(",")}))`)},.T.)`));
+        faces.push(this.e(`ADVANCED_FACE('',(${bs.map(x=>"#"+x).join(",")}),#${pl},.T.)`))};
+      mk(topB,d,n);mk(botB,0,mul(n,-1));
+      return this.e(`MANIFOLD_SOLID_BREP(${q(name)},#${this.e(`CLOSED_SHELL('',(${faces.map(x=>"#"+x).join(",")}))`)})`);
+    }
+    addPart(name,color,solids){solids=solids.filter(Boolean);if(solids.length)this.parts.push({name,color,solids})}
+    finish(title){
+      const out=this.lines;const ctxU=this.e("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )"),
+        ua=this.e("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )"),us=this.e("( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() )"),
+        unc=this.e(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-04),#${ctxU},'distance_accuracy_value','confusion accuracy')`);
+      const ctx=this.e(`( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${ctxU},#${ua},#${us})) REPRESENTATION_CONTEXT('ctx','3D') )`);
+      const app=this.e("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
+      this.e(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${app})`);
+      const pc=this.e(`PRODUCT_CONTEXT('',#${app},'mechanical')`),pdc=this.e(`PRODUCT_DEFINITION_CONTEXT('part definition',#${app},'design')`);
+      const styled=[];
+      const prod=(nm)=>{const p=this.e(`PRODUCT(${q(nm)},${q(nm)},'',(#${pc}))`),pf=this.e(`PRODUCT_DEFINITION_FORMATION('','',#${p})`),pd=this.e(`PRODUCT_DEFINITION('design','',#${pf},#${pdc})`);
+        this.e(`PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#${p}))`);return {pd,pds:this.e(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`)}};
+      const asm=prod(title);
+      const origin=this.ax([0,0,0],[0,0,1],[1,0,0]);
+      const asmRep=this.e(`SHAPE_REPRESENTATION(${q(title)},(#${origin}),#${ctx})`);
+      this.e(`SHAPE_DEFINITION_REPRESENTATION(#${asm.pds},#${asmRep})`);
+      let k=0;
+      for(const pt of this.parts){
+        const pr=prod(pt.name);
+        const pax=this.ax([0,0,0],[0,0,1],[1,0,0]);
+        const rep=this.e(`ADVANCED_BREP_SHAPE_REPRESENTATION(${q(pt.name)},(#${pax},${pt.solids.map(x=>"#"+x).join(",")}),#${ctx})`);
+        this.e(`SHAPE_DEFINITION_REPRESENTATION(#${pr.pds},#${rep})`);
+        const c=(pt.color||"#999999").replace("#","");const rgb=[0,2,4].map(i=>parseInt(c.substr(i,2),16)/255);
+        const col=this.e(`COLOUR_RGB('',${f(rgb[0])},${f(rgb[1])},${f(rgb[2])})`);
+        const sty=this.e(`PRESENTATION_STYLE_ASSIGNMENT((#${this.e(`SURFACE_STYLE_USAGE(.BOTH.,#${this.e(`SURFACE_SIDE_STYLE('',(#${this.e(`SURFACE_STYLE_FILL_AREA(#${this.e(`FILL_AREA_STYLE('',(#${this.e(`FILL_AREA_STYLE_COLOUR('',#${col})`)}))`)})`)}))`)})`)}))`);
+        for(const s of pt.solids)styled.push(this.e(`STYLED_ITEM('color',(#${sty}),#${s})`));
+        const nauo=this.e(`NEXT_ASSEMBLY_USAGE_OCCURRENCE('${++k}','${k}','',#${asm.pd},#${pr.pd},$)`);
+        const idt=this.e(`ITEM_DEFINED_TRANSFORMATION('','',#${origin},#${pax})`);
+        const rr=this.e(`( REPRESENTATION_RELATIONSHIP('','',#${rep},#${asmRep}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#${idt}) SHAPE_REPRESENTATION_RELATIONSHIP() )`);
+        this.e(`CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#${rr},#${this.e(`PRODUCT_DEFINITION_SHAPE('','',#${nauo})`)})`);
+      }
+      this.e(`MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${styled.map(x=>"#"+x).join(",")}),#${ctx})`);
+      const head=`ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((${q(title)}),'2;1');\nFILE_NAME(${q(title+".step")},'${new Date().toISOString().slice(0,19)}',('Canopy Builder'),(''),'Canopy Builder','Canopy Builder','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 1 1 }'));\nENDSEC;\nDATA;\n`;
+      return head+out.join("\n")+"\nENDSEC;\nEND-ISO-10303-21;\n";
+    }
+  }
+  /* box helper: plan rectangle x0..x1, z0..z1 and height y0..y1 */
+  const PLAN={u:[1,0,0],v:[0,0,-1]};               // profile (x,-z), extrude +Y
+  const planFr=y=>({o:[0,y,0],u:PLAN.u,v:PLAN.v});
+  const rectPoly=(x0,x1,z0,z1)=>[[x0,-z0],[x1,-z0],[x1,-z1],[x0,-z1]];
+  function build(R){
+    const w=new W(),cfg=R.cfg,model=cfg.model||"canopy";
+    const box=(nm,x0,x1,y0,y1,z0,z1)=>w.prism(nm,planFr(y0),[{poly:rectPoly(x0,x1,z0,z1)}],y1-y0);
+    const [bx0,bx1,bz0,bz1]=R.bbox;
+    for(const L of R.layers){
+      const col=L.mat.color;
+      if(L.type==="sheet"){
+        for(const p of L.panels){
+          const loops=[{poly:p.shape.map(c=>[c[0],-c[1]])}];
+          if(L.holesOn)for(const h of p.holes)loops.push({circ:[h[0],-h[1],cfg.bolts.dia/2]});
+          const so=[w.prism(p.id,planFr(L.y0),loops,L.t)];
+          for(const r of p.adds)so.push(box(p.id+" tab",r[0],r[1],L.y0,L.y1,r[2],r[3]));
+          if(L.skirt&&!R.isRect&&p.rim){for(const e of p.rim){const t=L.t,sk=L.skirt,fl=L.flange,[ax,az]=e.a,[bx,bz]=e.b,[nx,nz]=e.n;
+            const qd=d=>[[ax,-az],[bx,-bz],[bx+nx*d,-(bz+nz*d)],[ax+nx*d,-(az+nz*d)]];
+            so.push(w.prism(p.id+" lip",planFr(L.y0),[{poly:qd(t)}],sk));
+            if(fl)so.push(w.prism(p.id+" flange",planFr(L.y0+sk-t),[{poly:qd(fl)}],t))}}
+          if(L.skirt&&R.isRect){const t=L.t,sk=L.skirt,fl=L.flange,[x0,x1,z0,z1]=p.rect,E=p.edges;
+            if(E.has("xmin")){so.push(box(p.id+" lip",bx0,bx0+t,L.y0,L.y0+sk,z0,z1));if(fl)so.push(box(p.id+" flange",bx0,bx0+fl,L.y0+sk-t,L.y0+sk,z0,z1))}
+            if(E.has("xmax")){so.push(box(p.id+" lip",bx1-t,bx1,L.y0,L.y0+sk,z0,z1));if(fl)so.push(box(p.id+" flange",bx1-fl,bx1,L.y0+sk-t,L.y0+sk,z0,z1))}
+            if(E.has("zmin")){so.push(box(p.id+" lip",x0,x1,L.y0,L.y0+sk,bz0,bz0+t));if(fl)so.push(box(p.id+" flange",x0,x1,L.y0+sk-t,L.y0+sk,bz0,bz0+fl))}
+            if(E.has("zmax")){so.push(box(p.id+" lip",x0,x1,L.y0,L.y0+sk,bz1-t,bz1));if(fl)so.push(box(p.id+" flange",x0,x1,L.y0+sk-t,L.y0+sk,bz1-fl,bz1))}}
+          w.addPart(p.id+"  "+L.name,col,so)}
+      }else if(L.type==="ribs"){
+        let i=0;for(const m of L.members){i++;const rw=L.ribW,nm=L.code+"-"+String(i).padStart(2,"0")+"  "+L.name+" rib";let s;
+          if(m.axis==="s"){const dx=m.x2-m.x1,dz=m.z2-m.z1,ln=Math.hypot(dx,dz),ex=dx/ln,ez=dz/ln,sx=-ez*rw/2,sz=ex*rw/2;
+            s=w.prism(nm,planFr(L.y0),[{poly:[[m.x1+sx,-(m.z1+sz)],[m.x2+sx,-(m.z2+sz)],[m.x2-sx,-(m.z2-sz)],[m.x1-sx,-(m.z1-sz)]]}],L.y1-L.y0)}
+          else s=m.axis==="z"?box(nm,m.pos-rw/2,m.pos+rw/2,L.y0,L.y1,m.a,m.b):box(nm,m.a,m.b,L.y0,L.y1,m.pos-rw/2,m.pos+rw/2);
+          w.addPart(nm,col,[s])}
+      }else if(L.type==="tube"){
+        const rw=L.ribW,hh=L.t,tt=L.tubeT;let i=0;
+        for(const m of L.members){i++;const nm=L.code+"-"+String(i).padStart(2,"0")+"  "+L.name+" tube";
+          let o,u,len=m.len;
+          if(m.axis==="s"){const dx=m.x2-m.x1,dz=m.z2-m.z1,ln=Math.hypot(dx,dz),ex=dx/ln,ez=dz/ln;u=[ez,0,-ex];o=[m.x1-u[0]*rw/2,L.y0,m.z1-u[2]*rw/2];len=ln}
+          else if(m.axis==="z"){u=[1,0,0];o=[m.pos-rw/2,L.y0,m.a]}
+          else{u=[0,0,-1];o=[m.a,L.y0,m.pos+rw/2]}
+          const fr={o,u,v:[0,1,0]};
+          w.addPart(nm,col,[w.prism(nm,fr,[{poly:[[0,0],[rw,0],[rw,hh],[0,hh]]},{poly:[[tt,tt],[tt,hh-tt],[rw-tt,hh-tt],[rw-tt,tt]]}],len)])}
+      }else if(L.type==="sides"){
+        const t=L.t,fl=L.flange||0;
+        for(const p of L.panels){const [a0,a1]=p.along,e=p.edge,so=[];
+          if(e==="xmin"){so.push(box(p.id,bx0,bx0+t,L.y0,L.y1,a0,a1));if(fl)so.push(box(p.id+" flange",bx0,bx0+fl,L.y1-t,L.y1,a0,a1))}
+          if(e==="xmax"){so.push(box(p.id,bx1-t,bx1,L.y0,L.y1,a0,a1));if(fl)so.push(box(p.id+" flange",bx1-fl,bx1,L.y1-t,L.y1,a0,a1))}
+          if(e==="zmin"){so.push(box(p.id,a0,a1,L.y0,L.y1,bz0,bz0+t));if(fl)so.push(box(p.id+" flange",a0,a1,L.y1-t,L.y1,bz0,bz0+fl))}
+          if(e==="zmax"){so.push(box(p.id,a0,a1,L.y0,L.y1,bz1-t,bz1));if(fl)so.push(box(p.id+" flange",a0,a1,L.y1-t,L.y1,bz1-fl,bz1))}
+          w.addPart(p.id+"  "+L.name,col,so)}
+        if(L.trim&&L.trim.length){const first=R.layers.find(l=>l.type==="sheet"),yf=first?first.y1:L.y0,g=L.trimLeg,tt=L.trimT;let i=0;
+          for(const tr of L.trim){i++;const e=tr.edge,ln=tr.len,nm=L.code+"-TRIM-"+String(i).padStart(2,"0")+"  edge trim angle";let s=[];
+            if(e==="xmin"){const xw=bx0+t;s=[box(nm,xw,xw+tt,yf,yf+g,bz0+t,bz0+t+ln),box(nm,xw,xw+g,yf,yf+tt,bz0+t,bz0+t+ln)]}
+            if(e==="xmax"){const xw=bx1-t;s=[box(nm,xw-tt,xw,yf,yf+g,bz0+t,bz0+t+ln),box(nm,xw-g,xw,yf,yf+tt,bz0+t,bz0+t+ln)]}
+            if(e==="zmin"){const zw=bz0+t;s=[box(nm,bx0+t,bx0+t+ln,yf,yf+g,zw,zw+tt),box(nm,bx0+t,bx0+t+ln,yf,yf+tt,zw,zw+g)]}
+            if(e==="zmax"){const zw=bz1-t;s=[box(nm,bx0+t,bx0+t+ln,yf,yf+g,zw-tt,zw),box(nm,bx0+t,bx0+t+ln,yf,yf+tt,zw-g,zw)]}
+            w.addPart(nm,col,s)}}
+      }
+    }
+    const stack=R.layers.filter(l=>l.type!=="sides");
+    if(R.holes.length&&stack.length){const y0=stack[0].y0+3,y1=stack[stack.length-1].y1-3;
+      R.holes.forEach((h,k)=>w.addPart("ROD "+String(k+1).padStart(2,"0"),"#7c8085",[w.prism("rod",planFr(y0),[{circ:[h[0],-h[1],5]}],y1-y0)]))}
+    return {text:w.finish(model),parts:w.parts.length,solids:w.parts.reduce((s,p)=>s+p.solids.length,0)};
+  }
+  return {build};
+})();
 /* ---------------------------------------------------------------- 3D viewer (three.js, orbit controls) */
 let V3=null, lastCam=null, v3state={explode:0.35,hidden:{},rods:true};
 function dispose3D(){

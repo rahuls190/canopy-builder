@@ -32,3 +32,8 @@ Notes:
 - Sheet sizes, bend factors and press-brake forces are rules of thumb. Check them with your fabricator.
 - Fixing counts are estimates from tube lengths and lip perimeter.
 - Offsets for custom shapes are approximate at sharp inward corners.
+
+
+## STEP export
+
+The web app now writes a STEP assembly directly (Save STEP model): one named part per panel, tube, rib and rod, material colours, true cylindrical holes. Checked in OpenCascade: all solids valid.
