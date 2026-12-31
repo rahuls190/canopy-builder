@@ -748,9 +748,18 @@ function partSVG(R,it){
 const $=id=>document.getElementById(id);
 const IC={up:'<path d="M4 10l4-4 4 4"/>',dn:'<path d="M4 6l4 4 4-4"/>',x:'<path d="M4 4l8 8M12 4l-8 8"/>'};
 const ic=n=>`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${IC[n]}</svg>`;
+function blobSave(filename,data){
+  const type=/\.svg$/.test(filename)?"image/svg+xml":/\.csv$/.test(filename)?"text/csv":"application/octet-stream";
+  const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=filename;a.rel="noopener";document.body.appendChild(a);a.click();
+  setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},4000);
+}
 function saveFile(filename,data){
-  window.claude?.use("downloads").then(d=>{ if(!d){toast("Downloads are not available in this view");return}
-    d.save({filename,data}).catch(e=>{if(e&&e.code!=="declined")toast("Could not save: "+(e.message||e.code))}) });
+  const fallback=why=>{try{blobSave(filename,data);toast("Saving "+filename+" through the browser"+(why?" ("+why+")":""))}catch(err){toast("Could not save "+filename+": "+err.message)}};
+  if(!(window.claude&&window.claude.use))return fallback("");
+  window.claude.use("downloads").then(d=>{
+    if(!d)return fallback("");
+    return Promise.resolve(d.save({filename,data})).catch(e=>{if(e&&e.code==="declined")return;fallback(e&&(e.message||e.code)||"")});
+  }).catch(e=>fallback(e&&(e.message||e.code)||""));
 }
 function toast(msg){const t=$("status");const n=document.createElement("div");n.className="warn";n.textContent=msg;t.prepend(n);setTimeout(()=>n.remove(),5000)}
 const kindOf=id=>((cfg.materials&&cfg.materials[id])||LIB[id]||{}).kind;
