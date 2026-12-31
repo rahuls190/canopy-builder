@@ -306,7 +306,7 @@ button.tcard .td{font-size:var(--fs-s);color:var(--ink2);font-weight:400;line-he
   <div class="row" style="margin:16px 0 12px;justify-content:space-between"><span class="stephead" style="margin:0">Layers, bottom to top</span><button class="mini" id="l-add"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add layer</button></div>
   <div id="layers"></div></div></details></div></div></details>
     <details class="card" open><summary><span class="t">STEP model and drawings</span><i class="rule"></i><svg class="chev" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></summary><div class="body">
-  <p class="note" style="margin-bottom:10px">The STEP file is an assembly with one named part per panel, tube, rib and rod, in the material colours. Holes are true cylinders. Opens in SolidWorks, Fusion, Rhino, FreeCAD and Onshape.</p>
+  <p class="note" style="margin-bottom:10px">The STEP file is an assembly with one named part per panel, tube, rib and rod, in the material colours. Holes are true cylinders. Folded lips and flanges are bent with the inside radius from the Bend check, as one solid per panel, with a small corner relief where two folds meet. Folds on custom outlines are still straight blocks. Opens in SolidWorks, Fusion, Rhino, FreeCAD and Onshape.</p>
   <div class="row"><button class="pri" id="dl-step">Save STEP model</button></div>
   <p class="note" id="step-note" style="margin-top:8px"></p>
   <p class="note" style="margin-top:12px">Section details, layer plans, the exploded view and the cut list are saved from the tabs on the right. A3 sheets on a title-block template still come from the Python tool: <code>python canopy_tool.py my_canopy.json --pdf</code></p></div></details>
@@ -1545,6 +1545,58 @@ const StepW=(()=>{
       mk(topB,d,n);mk(botB,0,mul(n,-1));
       return this.e(`MANIFOLD_SOLID_BREP(${q(name)},#${this.e(`CLOSED_SHELL('',(${faces.map(x=>"#"+x).join(",")}))`)})`);
     }
+
+    /* sweep: closed profile of line/arc segments (counter-clockwise in the u,v plane) extruded along n=u x v by d.
+       segs: {k:"l"|"a",p0,p1,c,r,ccw}. holes: [{a,e,r}] round holes through the plate faces (top at b=th, bottom at b=0). */
+    sweep(name,fr,segs,d,holes,th){
+      const u=fr.u,v=fr.v,n=cross(u,v);
+      const P=(a,b,h)=>add(add(add(fr.o,mul(u,a)),mul(v,b)),mul(n,h));
+      segs=segs.filter(sg=>sg.k==="a"||Math.hypot(sg.p1[0]-sg.p0[0],sg.p1[1]-sg.p0[1])>1e-6);
+      const m=segs.length;if(m<3||d<=0)return null;
+      const oe=(id,fw)=>this.e(`ORIENTED_EDGE('',*,*,#${id},${fw?".T.":".F."})`);
+      const vtx=(p)=>this.e(`VERTEX_POINT('',#${this.pt(p)})`);
+      const Vf=segs.map(sg=>vtx(P(sg.p0[0],sg.p0[1],0))),Vb=segs.map(sg=>vtx(P(sg.p0[0],sg.p0[1],d)));
+      const lineC=(A,B)=>{const dd=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],len=Math.hypot(...dd);return this.e(`LINE('',#${this.pt(A)},#${this.e(`VECTOR('',#${this.dir(dd.map(x=>x/len))},${f(len)})`)})`)};
+      const Ef=[],Eb=[],Ev=[];
+      for(let k=0;k<m;k++){const sg=segs[k],j=(k+1)%m;let cf,cb;
+        if(sg.k==="l"){cf=lineC(P(...sg.p0,0),P(...sg.p1,0));cb=lineC(P(...sg.p0,d),P(...sg.p1,d))}
+        else{const az=sg.ccw?n:mul(n,-1);cf=this.e(`CIRCLE('',#${this.ax(P(sg.c[0],sg.c[1],0),az,u)},${f(sg.r)})`);cb=this.e(`CIRCLE('',#${this.ax(P(sg.c[0],sg.c[1],d),az,u)},${f(sg.r)})`)}
+        Ef.push(this.e(`EDGE_CURVE('',#${Vf[k]},#${Vf[j]},#${cf},.T.)`));Eb.push(this.e(`EDGE_CURVE('',#${Vb[k]},#${Vb[j]},#${cb},.T.)`));
+        Ev.push(this.e(`EDGE_CURVE('',#${Vf[k]},#${Vb[k]},#${lineC(P(...sg.p0,0),P(...sg.p0,d))},.T.)`))}
+      // round holes through the plate
+      const H=[];let topK=-1,botK=-1;
+      if(holes&&holes.length){let bl=0,tl=0;segs.forEach((sg,k)=>{if(sg.k!=="l")return;const len=Math.abs(sg.p1[0]-sg.p0[0]);
+        if(Math.abs(sg.p0[1]-th)<1e-6&&Math.abs(sg.p1[1]-th)<1e-6&&sg.p0[0]>sg.p1[0]&&len>tl){tl=len;topK=k}
+        if(Math.abs(sg.p0[1])<1e-6&&Math.abs(sg.p1[1])<1e-6&&sg.p0[0]<sg.p1[0]&&len>bl){bl=len;botK=k}});
+        if(topK<0||botK<0){topK=botK=-1}}
+      const topB=[],botB=[],wall=[];
+      if(topK>=0)for(const h of holes){
+        const az=mul(v,-1),va=vtx(P(h.a+h.r,0,h.e)),vb=vtx(P(h.a+h.r,th,h.e));
+        const Eh0=this.e(`EDGE_CURVE('',#${va},#${va},#${this.e(`CIRCLE('',#${this.ax(P(h.a,0,h.e),az,u)},${f(h.r)})`)},.T.)`);
+        const Eh1=this.e(`EDGE_CURVE('',#${vb},#${vb},#${this.e(`CIRCLE('',#${this.ax(P(h.a,th,h.e),az,u)},${f(h.r)})`)},.T.)`);
+        const Evh=this.e(`EDGE_CURVE('',#${va},#${vb},#${lineC(P(h.a+h.r,0,h.e),P(h.a+h.r,th,h.e))},.T.)`);
+        topB.push(oe(Eh1,true));botB.push(oe(Eh0,false));
+        const cy=this.e(`CYLINDRICAL_SURFACE('',#${this.ax(P(h.a,0,h.e),v,u)},${f(h.r)})`);
+        const lp=this.e(`EDGE_LOOP('',(#${oe(Eh0,true)},#${oe(Evh,true)},#${oe(Eh1,false)},#${oe(Evh,false)}))`);
+        wall.push(this.e(`ADVANCED_FACE('',(#${this.e(`FACE_OUTER_BOUND('',#${lp},.T.)`)}),#${cy},.F.)`))}
+      const faces=[...wall];
+      for(let k=0;k<m;k++){const sg=segs[k],j=(k+1)%m;
+        const lp=this.e(`EDGE_LOOP('',(#${oe(Ef[k],true)},#${oe(Ev[j],true)},#${oe(Eb[k],false)},#${oe(Ev[k],false)}))`);
+        const bs=[this.e(`FACE_OUTER_BOUND('',#${lp},.T.)`)];
+        if(k===topK)for(const id of topB)bs.push(this.e(`FACE_BOUND('',#${this.e(`EDGE_LOOP('',(#${id}))`)},.T.)`));
+        if(k===botK)for(const id of botB)bs.push(this.e(`FACE_BOUND('',#${this.e(`EDGE_LOOP('',(#${id}))`)},.T.)`));
+        let surf,same=".T.";
+        if(sg.k==="l"){const dx=sg.p1[0]-sg.p0[0],dy=sg.p1[1]-sg.p0[1],ln=Math.hypot(dx,dy);
+          surf=this.e(`PLANE('',#${this.ax(P(...sg.p0,0),add(mul(u,dy/ln),mul(v,-dx/ln)),add(mul(u,dx/ln),mul(v,dy/ln)))})`)}
+        else{surf=this.e(`CYLINDRICAL_SURFACE('',#${this.ax(P(sg.c[0],sg.c[1],0),n,u)},${f(sg.r)})`);same=sg.ccw?".T.":".F."}
+        faces.push(this.e(`ADVANCED_FACE('',(${bs.map(x=>"#"+x).join(",")}),#${surf},${same})`))}
+      const cap=(es,h,N)=>{const pl=this.e(`PLANE('',#${this.ax(P(0,0,h),N,u)})`);
+        const lp=this.e(`EDGE_LOOP('',(${es.map(x=>"#"+x).join(",")}))`);
+        faces.push(this.e(`ADVANCED_FACE('',(#${this.e(`FACE_OUTER_BOUND('',#${lp},.T.)`)}),#${pl},.T.)`))};
+      cap(Eb.map(id=>oe(id,true)),d,n);
+      cap(Ef.slice().reverse().map(id=>oe(id,false)),0,mul(n,-1));
+      return this.e(`MANIFOLD_SOLID_BREP(${q(name)},#${this.e(`CLOSED_SHELL('',(${faces.map(x=>"#"+x).join(",")}))`)})`);
+    }
     addPart(name,color,solids){solids=solids.filter(Boolean);if(solids.length)this.parts.push({name,color,solids})}
     finish(title){
       const out=this.lines;const ctxU=this.e("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )"),
@@ -1581,6 +1633,33 @@ const StepW=(()=>{
       return head+out.join("\n")+"\nENDSEC;\nEND-ISO-10303-21;\n";
     }
   }
+
+  /* ---- sheet-metal profiles: all (a,b) with a measured inward from the outer face, b up from the sheet underside ---- */
+  const ln=(p0,p1)=>({k:"l",p0,p1}),ar=(c,r,p0,p1,ccw)=>({k:"a",c,r,p0,p1,ccw});
+  const mirror=(L,W)=>L.map(s=>s.k==="l"?{k:"l",p0:[W-s.p0[0],s.p0[1]],p1:[W-s.p1[0],s.p1[1]]}:{k:"a",c:[W-s.c[0],s.c[1]],r:s.r,p0:[W-s.p0[0],s.p0[1]],p1:[W-s.p1[0],s.p1[1]],ccw:!s.ccw});
+  const rev=L=>L.slice().reverse().map(s=>s.k==="l"?{k:"l",p0:s.p1,p1:s.p0}:{k:"a",c:s.c,r:s.r,p0:s.p1,p1:s.p0,ccw:!s.ccw});
+  function tailCW(t,r,sk,fl){                      // bottom of plate, round the outside, up the lip, in over the flange, back to the plate top
+    const R=r+t;sk=Math.max(sk,2*R+.5);const o=[];
+    o.push(ar([R,R],R,[R,0],[0,R],false));
+    if(fl>0){fl=Math.max(fl,R+.5);
+      o.push(ln([0,R],[0,sk-R]),ar([R,sk-R],R,[0,sk-R],[R,sk],false),ln([R,sk],[fl,sk]),ln([fl,sk],[fl,sk-t]),ln([fl,sk-t],[R,sk-t]),ar([R,sk-R],r,[R,sk-t],[t,sk-R],true),ln([t,sk-R],[t,R]))}
+    else o.push(ln([0,R],[0,sk]),ln([0,sk],[t,sk]),ln([t,sk],[t,R]));
+    o.push(ar([R,R],r,[t,R],[R,t],true));return o}
+  function foldProfile(t,r,sk,fl,W,left,right){
+    const R=r+t,cw=[];const xs=left?R:0,xe=right?W-R:W;
+    cw.push(ln([xe,0],[xs,0]));
+    if(left)cw.push(...tailCW(t,r,sk,fl));else cw.push(ln([0,0],[0,t]));
+    cw.push(ln([xs,t],[xe,t]));
+    if(right)cw.push(...rev(mirror(tailCW(t,r,sk,fl),W)));else cw.push(ln([W,t],[W,0]));
+    return rev(cw)}                                // counter-clockwise
+  function wallProfile(t,r,h,fl){const R=r+t;h=Math.max(h,R+1);fl=Math.max(fl,R+.5);
+    return rev([ln([t,0],[0,0]),ln([0,0],[0,h-R]),ar([R,h-R],R,[0,h-R],[R,h],false),ln([R,h],[fl,h]),ln([fl,h],[fl,h-t]),ln([fl,h-t],[R,h-t]),ar([R,h-R],r,[R,h-t],[t,h-R],true),ln([t,h-R],[t,0])])}
+  const polyL=pts=>pts.map((p,i)=>ln(p,pts[(i+1)%pts.length]));
+  const FR={ // frames: outer face at a=0, u points into the part, extrusion n=u x v
+    xmin:(x,z0,z1,y)=>({o:[x,y,z0],u:[1,0,0],v:[0,1,0]}),
+    xmax:(x,z0,z1,y)=>({o:[x,y,z1],u:[-1,0,0],v:[0,1,0]}),
+    zmin:(z,x0,x1,y)=>({o:[x1,y,z],u:[0,0,1],v:[0,1,0]}),
+    zmax:(z,x0,x1,y)=>({o:[x0,y,z],u:[0,0,-1],v:[0,1,0]})};
   /* box helper: plan rectangle x0..x1, z0..z1 and height y0..y1 */
   const PLAN={u:[1,0,0],v:[0,0,-1]};               // profile (x,-z), extrude +Y
   const planFr=y=>({o:[0,y,0],u:PLAN.u,v:PLAN.v});
@@ -1593,19 +1672,31 @@ const StepW=(()=>{
       const col=L.mat.color;
       if(L.type==="sheet"){
         for(const p of L.panels){
-          const loops=[{poly:p.shape.map(c=>[c[0],-c[1]])}];
-          if(L.holesOn)for(const h of p.holes)loops.push({circ:[h[0],-h[1],cfg.bolts.dia/2]});
-          const so=[w.prism(p.id,planFr(L.y0),loops,L.t)];
+          const E=p.edges||new Set(),folded=L.skirt&&R.isRect&&L.bend&&(E.has("xmin")||E.has("xmax")||E.has("zmin")||E.has("zmax"));
+          let so;
+          if(folded){
+            const t=L.t,r=L.bend.r,Rr=r+t,sk=L.skirt,fl=L.flange,[x0,x1,z0,z1]=p.rect,hr=cfg.bolts.dia/2,holes=L.holesOn?p.holes:[];so=[];
+            if(E.has("xmin")||E.has("xmax")){
+              const left=E.has("xmin"),right=E.has("xmax"),zlo=E.has("zmin")?Rr:0,zhi=E.has("zmax")?Rr:0,za=z0+zlo,zb=z1-zhi;
+              const hs=holes.filter(h=>h[0]-x0>(left?Rr:0)+hr&&x1-h[0]>(right?Rr:0)+hr&&h[1]-za>hr&&zb-h[1]>hr).map(h=>({a:h[0]-x0,e:h[1]-za,r:hr}));
+              so.push(w.sweep(p.id,{o:[x0,L.y0,za],u:[1,0,0],v:[0,1,0]},foldProfile(t,r,sk,fl,x1-x0,left,right),zb-za,hs,t));
+              const xa=x0+(left?Rr:0),xb=x1-(right?Rr:0);
+              if(E.has("zmin"))so.push(w.sweep(p.id+" lip",{o:[xb,L.y0,z0],u:[0,0,1],v:[0,1,0]},foldProfile(t,r,sk,fl,Rr,true,false),xb-xa,null,t));
+              if(E.has("zmax"))so.push(w.sweep(p.id+" lip",{o:[xa,L.y0,z1],u:[0,0,-1],v:[0,1,0]},foldProfile(t,r,sk,fl,Rr,true,false),xb-xa,null,t));
+            }else{
+              const left=E.has("zmin"),right=E.has("zmax");
+              const hs=holes.filter(h=>h[1]-z0>(left?Rr:0)+hr&&z1-h[1]>(right?Rr:0)+hr&&h[0]-x0>hr&&x1-h[0]>hr).map(h=>({a:h[1]-z0,e:x1-h[0],r:hr}));
+              so.push(w.sweep(p.id,{o:[x1,L.y0,z0],u:[0,0,1],v:[0,1,0]},foldProfile(t,r,sk,fl,z1-z0,left,right),x1-x0,hs,t));
+            }
+          }else{
+            const loops=[{poly:p.shape.map(c=>[c[0],-c[1]])}];
+            if(L.holesOn)for(const h of p.holes)loops.push({circ:[h[0],-h[1],cfg.bolts.dia/2]});
+            so=[w.prism(p.id,planFr(L.y0),loops,L.t)];
+            if(L.skirt&&!R.isRect&&p.rim){for(const e of p.rim){const t=L.t,sk=L.skirt,fl=L.flange,[ax,az]=e.a,[bx,bz]=e.b,[nx,nz]=e.n;
+              const qd=d=>[[ax,-az],[bx,-bz],[bx+nx*d,-(bz+nz*d)],[ax+nx*d,-(az+nz*d)]];
+              so.push(w.prism(p.id+" lip",planFr(L.y0),[{poly:qd(t)}],sk));
+              if(fl)so.push(w.prism(p.id+" flange",planFr(L.y0+sk-t),[{poly:qd(fl)}],t))}}}
           for(const r of p.adds)so.push(box(p.id+" tab",r[0],r[1],L.y0,L.y1,r[2],r[3]));
-          if(L.skirt&&!R.isRect&&p.rim){for(const e of p.rim){const t=L.t,sk=L.skirt,fl=L.flange,[ax,az]=e.a,[bx,bz]=e.b,[nx,nz]=e.n;
-            const qd=d=>[[ax,-az],[bx,-bz],[bx+nx*d,-(bz+nz*d)],[ax+nx*d,-(az+nz*d)]];
-            so.push(w.prism(p.id+" lip",planFr(L.y0),[{poly:qd(t)}],sk));
-            if(fl)so.push(w.prism(p.id+" flange",planFr(L.y0+sk-t),[{poly:qd(fl)}],t))}}
-          if(L.skirt&&R.isRect){const t=L.t,sk=L.skirt,fl=L.flange,[x0,x1,z0,z1]=p.rect,E=p.edges;
-            if(E.has("xmin")){so.push(box(p.id+" lip",bx0,bx0+t,L.y0,L.y0+sk,z0,z1));if(fl)so.push(box(p.id+" flange",bx0,bx0+fl,L.y0+sk-t,L.y0+sk,z0,z1))}
-            if(E.has("xmax")){so.push(box(p.id+" lip",bx1-t,bx1,L.y0,L.y0+sk,z0,z1));if(fl)so.push(box(p.id+" flange",bx1-fl,bx1,L.y0+sk-t,L.y0+sk,z0,z1))}
-            if(E.has("zmin")){so.push(box(p.id+" lip",x0,x1,L.y0,L.y0+sk,bz0,bz0+t));if(fl)so.push(box(p.id+" flange",x0,x1,L.y0+sk-t,L.y0+sk,bz0,bz0+fl))}
-            if(E.has("zmax")){so.push(box(p.id+" lip",x0,x1,L.y0,L.y0+sk,bz1-t,bz1));if(fl)so.push(box(p.id+" flange",x0,x1,L.y0+sk-t,L.y0+sk,bz1-fl,bz1))}}
           w.addPart(p.id+"  "+L.name,col,so)}
       }else if(L.type==="ribs"){
         let i=0;for(const m of L.members){i++;const rw=L.ribW,nm=L.code+"-"+String(i).padStart(2,"0")+"  "+L.name+" rib";let s;
@@ -1625,18 +1716,23 @@ const StepW=(()=>{
       }else if(L.type==="sides"){
         const t=L.t,fl=L.flange||0;
         for(const p of L.panels){const [a0,a1]=p.along,e=p.edge,so=[];
+          if(fl>0&&L.bend){const r=L.bend.r,pr=wallProfile(t,r,L.y1-L.y0,fl);
+            const fr=e==="xmin"?{o:[bx0,L.y0,a0],u:[1,0,0],v:[0,1,0]}:e==="xmax"?{o:[bx1,L.y0,a1],u:[-1,0,0],v:[0,1,0]}:e==="zmin"?{o:[a1,L.y0,bz0],u:[0,0,1],v:[0,1,0]}:{o:[a0,L.y0,bz1],u:[0,0,-1],v:[0,1,0]};
+            so.push(w.sweep(p.id,fr,pr,a1-a0,null,t))}
+          else{
           if(e==="xmin"){so.push(box(p.id,bx0,bx0+t,L.y0,L.y1,a0,a1));if(fl)so.push(box(p.id+" flange",bx0,bx0+fl,L.y1-t,L.y1,a0,a1))}
           if(e==="xmax"){so.push(box(p.id,bx1-t,bx1,L.y0,L.y1,a0,a1));if(fl)so.push(box(p.id+" flange",bx1-fl,bx1,L.y1-t,L.y1,a0,a1))}
           if(e==="zmin"){so.push(box(p.id,a0,a1,L.y0,L.y1,bz0,bz0+t));if(fl)so.push(box(p.id+" flange",a0,a1,L.y1-t,L.y1,bz0,bz0+fl))}
-          if(e==="zmax"){so.push(box(p.id,a0,a1,L.y0,L.y1,bz1-t,bz1));if(fl)so.push(box(p.id+" flange",a0,a1,L.y1-t,L.y1,bz1-fl,bz1))}
+          if(e==="zmax"){so.push(box(p.id,a0,a1,L.y0,L.y1,bz1-t,bz1));if(fl)so.push(box(p.id+" flange",a0,a1,L.y1-t,L.y1,bz1-fl,bz1))}}
           w.addPart(p.id+"  "+L.name,col,so)}
         if(L.trim&&L.trim.length){const first=R.layers.find(l=>l.type==="sheet"),yf=first?first.y1:L.y0,g=L.trimLeg,tt=L.trimT;let i=0;
-          for(const tr of L.trim){i++;const e=tr.edge,ln=tr.len,nm=L.code+"-TRIM-"+String(i).padStart(2,"0")+"  edge trim angle";let s=[];
-            if(e==="xmin"){const xw=bx0+t;s=[box(nm,xw,xw+tt,yf,yf+g,bz0+t,bz0+t+ln),box(nm,xw,xw+g,yf,yf+tt,bz0+t,bz0+t+ln)]}
-            if(e==="xmax"){const xw=bx1-t;s=[box(nm,xw-tt,xw,yf,yf+g,bz0+t,bz0+t+ln),box(nm,xw-g,xw,yf,yf+tt,bz0+t,bz0+t+ln)]}
-            if(e==="zmin"){const zw=bz0+t;s=[box(nm,bx0+t,bx0+t+ln,yf,yf+g,zw,zw+tt),box(nm,bx0+t,bx0+t+ln,yf,yf+tt,zw,zw+g)]}
-            if(e==="zmax"){const zw=bz1-t;s=[box(nm,bx0+t,bx0+t+ln,yf,yf+g,zw-tt,zw),box(nm,bx0+t,bx0+t+ln,yf,yf+tt,zw-g,zw)]}
-            w.addPart(nm,col,s)}}
+          const Lp=polyL([[0,0],[g,0],[g,tt],[tt,tt],[tt,g],[0,g]]);
+          for(const tr of L.trim){i++;const e=tr.edge,ln2=tr.len,nm=L.code+"-TRIM-"+String(i).padStart(2,"0")+"  edge trim angle";let fr;
+            if(e==="xmin")fr={o:[bx0+t,yf,bz0+t],u:[1,0,0],v:[0,1,0]};
+            if(e==="xmax")fr={o:[bx1-t,yf,bz0+t+ln2],u:[-1,0,0],v:[0,1,0]};
+            if(e==="zmin")fr={o:[bx0+t+ln2,yf,bz0+t],u:[0,0,1],v:[0,1,0]};
+            if(e==="zmax")fr={o:[bx0+t,yf,bz1-t],u:[0,0,-1],v:[0,1,0]};
+            w.addPart(nm,col,[w.sweep(nm,fr,Lp,ln2,null,tt)])}}
       }
     }
     const stack=R.layers.filter(l=>l.type!=="sides");
